@@ -22,6 +22,7 @@ node --test
 
 - `docs/router.js`: trip search, place search, fares
 - `docs/app.js`: screens and the map
+- `docs/bn.js`: Bengali screen text and place names
 - `docs/sw.js`: offline copy
 - `docs/network.json`, `docs/places.json`: route and place data
 - `scripts/build_data.py`: rebuilds those two files from the source dataset
@@ -35,6 +36,7 @@ When you change a file in `docs`, raise the version name at the top of `docs/sw.
 - Buses: 131 of 605 routes match WBTC's list. The rest are community-made. No timings are published, so bus and auto times are estimates from distance.
 - Stops: 1,185 bus stops had no position in the source and 8 more looked wrong. They are placed from their neighbours on each route and marked approximate.
 - Fares: rough.
+- Bengali: screens are fully translated. About 220 of the busiest stops and stations have Bengali names; the rest show in English. The wording needs a check by a native speaker.
 
 ## Licence and credits
 

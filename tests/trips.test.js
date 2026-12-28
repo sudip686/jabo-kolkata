@@ -14,3 +14,9 @@ test('Howrah to Airport offers the metro all the way', () => assert(uses(plan('H
 test('Dum Dum to Park Street is one metro ride', () => assert.equal(plan('Dum Dum', 'Park Street')[0].rides.length, 1));
 test('no bus is boarded near midnight', () => plan('Behala', 'Esplanade', 1430).forEach(j => assert(!j.est)));
 test('steps run forward in time', () => { for (const [a, b] of [['Barasat', 'Howrah'], ['Joka', 'Park Street'], ['New Town', 'Kalighat']]) for (const j of plan(a, b)) { let t = 570; for (const r of j.rides) { assert(r.dep >= t - .01 && r.arr > r.dep); t = r.arr; } } });
+
+const BN = require('../docs/bn.js');
+test('Bengali: every translated label keeps its placeholders', () => { for (const [e, b] of Object.entries(BN.ui)) for (const m of e.match(/\{\w+\}/g) || []) assert(b.includes(m), e); });
+test('Bengali: every text the app asks for is translated', () => { const src = fs.readFileSync(path.join(__dirname, '../docs/app.js'), 'utf8'); for (const m of src.matchAll(/\bT\('((?:[^'\\]|\\.)*)'/g)) if (m[1]) assert(BN.ui[m[1]], m[1]); });
+test('Bengali: typed names reach the right stop', () => { for (const [q, n] of [['মধ্যমগ্রাম', /Madhyamgram/], ['বাগুইআটি', /Bagui/], ['পাটুলি', /Patuli/], ['সোনারপুর', /Sonarpur/]]) assert(Router.find(I, BN.latin(q)).slice(0, 3).some(x => n.test(x.n)), q + ' ' + BN.latin(q)); });
+test('Bengali: metro stations all have names', () => { const miss = G.S.filter(s => s.m === 'm' && !BN.names[s.k]).map(s => s.n); assert.deepEqual(miss, []); });
