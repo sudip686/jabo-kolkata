@@ -107,6 +107,13 @@
     return { sum, auto };
   }
 
+  // Last departure of the day for the same ride, over every timetabled pattern that covers it.
+  function last(G, l, day) {
+    const { S, P } = G, p = P[l.pi], a = p.q[l.bi], b = p.q[l.ai]; let t = -1;
+    for (const [pi, i] of S[a].at) { const q = P[pi]; if (q.m !== l.m || q.q.indexOf(b, i + 1) < 0) continue; if (q.t) { for (const tr of q.t) if (tr[1] >> day & 1) t = Math.max(t, tr[0] + q.c[tr[2]][i]); } else for (const w of q.w) if (w[0] >> day & 1) t = Math.max(t, w[2] + q.c[i]); }
+    return t;
+  }
+
   // Every bus or minibus number that also covers this stretch.
   function also(G, l) {
     if (!'bn'.includes(l.m)) return []; const { S, P, R } = G, p = P[l.pi], a = p.q[l.bi], b = p.q[l.ai];
@@ -149,5 +156,5 @@
     }
     return o.sort((a, b) => b[0] - a[0]).slice(0, lim).map(x => x[1]);
   }
-  root.Router = { load, plan, index, find, also, board, norm, skel, xy, legKm, walkMin };
+  root.Router = { load, plan, index, find, also, last, board, norm, skel, xy, legKm, walkMin };
 })(typeof window === 'undefined' ? globalThis : window);

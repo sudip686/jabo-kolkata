@@ -81,13 +81,13 @@ function go() {
   if (!G) return; focusRoute = null;
   for (const id of ['from', 'to']) if (!pick[id] && $(id).value.trim()) { const x = look($(id).value, 1)[0]; if (x) set(id, x); else { res = null; $('out').innerHTML = `<p class="note">${T('<b>No match for “{q}”.</b> Try a nearby landmark, or tap the place on the map.', { q: esc($(id).value) })}</p>`; return; } }
   if (!pick.from || !pick.to) return;
-  const c = clock(); res = X.plan(G, pick.from, pick.to, c.t, c.day, modes); if (!res.list.length) { const n = X.plan(G, pick.from, pick.to, 330, (c.day + 1) % 7, modes); if (n.list.length) res = Object.assign(n, { next: true }); } res.from = pick.from; res.to = pick.to; open = 0;
+  const c = clock(); res = X.plan(G, pick.from, pick.to, c.t, c.day, modes); res.day = c.day; if (!res.list.length) { const n = X.plan(G, pick.from, pick.to, 330, (c.day + 1) % 7, modes); if (n.list.length) res = Object.assign(n, { next: true, day: (c.day + 1) % 7 }); } res.from = pick.from; res.to = pick.to; open = 0;
   const key = x => ({ n: x.n, p: x.p }), r = { a: key(pick.from), b: key(pick.to) }, old = store.get('rec', []).filter(o => o.a.n !== r.a.n || o.b.n !== r.b.n); if (r.a.n !== ME && r.b.n !== ME) store.set('rec', [r, ...old].slice(0, 6)); recents(); draw(); fit();
 }
 const same = (o, r) => o.a.n === r.a.n && o.b.n === r.b.n;
 function recents() { // Home, Work, starred trips, then recent ones; all kept on this phone only
   const saved = store.get('saved', []), now = res && { a: res.from, b: res.to }, l = store.get('rec', []).filter(r => !saved.some(s => same(s, r)) && !(now && same(r, now))), pl = (k, t) => { const p = store.get(k, null); return `<button class="${p ? 'pl' : 'pl off'}" data-p="${k}">${T(p ? t : 'Set ' + t.toLowerCase())}</button>`; };
-  $('rec').innerHTML = pl('home', 'Home') + pl('work', 'Work') + saved.map((o, i) => `<button class="st" data-s="${i}">★ ${esc(nm(o.a.n))} → ${esc(nm(o.b.n))}</button>`).join('') + l.slice(0, 5).map(o => `<button data-r="${esc(JSON.stringify([o.a, o.b]))}">${esc(nm(o.a.n))} → ${esc(nm(o.b.n))}</button>`).join('');
+  $('rec').innerHTML = (installer ? `<button class="in" data-install="1">${T('Install app')}</button>` : '') + pl('home', 'Home') + pl('work', 'Work') + saved.map((o, i) => `<button class="st" data-s="${i}">★ ${esc(nm(o.a.n))} → ${esc(nm(o.b.n))}</button>`).join('') + l.slice(0, 5).map(o => `<button data-r="${esc(JSON.stringify([o.a, o.b]))}">${esc(nm(o.a.n))} → ${esc(nm(o.b.n))}</button>`).join('');
 }
 function goTo(k) { // "take me home": from where you are if the phone knows, otherwise from the other saved place
   const p = back(store.get(k, null)), other = store.get(k === 'home' ? 'work' : 'home', null); set('to', p); tab(false);
@@ -101,8 +101,8 @@ function askPlace(k) { // small form for choosing Home or Work
 }
 const star = () => { const r = { a: { n: res.from.n, p: res.from.p }, b: { n: res.to.n, p: res.to.p } }, s = store.get('saved', []), on = s.some(o => same(o, r)); store.set('saved', on ? s.filter(o => !same(o, r)) : [...s, r].slice(-8)); recents(); draw(); };
 const back = o => { const m = items.find(x => x.n === o.n && Math.hypot(x.p[0] - o.p[0], x.p[1] - o.p[1]) < .3); return m || { n: o.n, p: o.p }; };
-$('rec').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.p) return store.get(b.dataset.p, null) ? goTo(b.dataset.p) : askPlace(b.dataset.p); const [x, y] = b.dataset.r ? JSON.parse(b.dataset.r) : (o => [o.a, o.b])(store.get('saved', [])[b.dataset.s]); set('from', back(x)); set('to', back(y)); go(); };
-$('out').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x; if (x === 'star') return star(); if (x === 'edit-home' || x === 'edit-work') return askPlace(x.slice(5)); if (x !== 'cancel') { store.set(x, null); recents(); } res ? draw() : go(); });
+$('rec').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.install) { const e = installer; installer = null; if (e) e.prompt(); return recents(); } if (b.dataset.p) return store.get(b.dataset.p, null) ? goTo(b.dataset.p) : askPlace(b.dataset.p); const [x, y] = b.dataset.r ? JSON.parse(b.dataset.r) : (o => [o.a, o.b])(store.get('saved', [])[b.dataset.s]); set('from', back(x)); set('to', back(y)); go(); };
+$('out').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x; if (x === 'star') return star(); if (x === 'share') return share(b); if (x === 'edit-home' || x === 'edit-work') return askPlace(x.slice(5)); if (x !== 'cancel') { store.set(x, null); recents(); } res ? draw() : go(); });
 const range = j => { const e = j.rides.reduce((a, l) => a + ('bna'.includes(l.m) ? l.arr - l.dep : 0), 0), m = j.end - j.leave; return e > 6 ? span(m, Math.ceil((m + e * .35) / 5) * 5) : dur(m); };
 function draw() {
   const L = res.list, o = [];
@@ -116,7 +116,7 @@ function draw() {
 <div class="tag ${j.est ? 'est' : 'ok'}">${T(j.est ? (j.rides.some(l => 'mr'.includes(l.m)) ? 'Part timetable, part estimate' : 'Estimated, no published times') : 'From the timetable')} · ${T(j.rides.length === 1 ? 'no changes' : j.rides.length === 2 ? '1 change' : '{n} changes', { n: num(j.rides.length - 1) })} · ${j.walk < 1 ? T('no walking') : T('walk {n} min', { n: num(Math.round(j.walk)) })}</div></button>${i === open ? steps(j) : ''}</article>`);
   });
   const sv = store.get('saved', []).some(s => same(s, { a: res.from, b: res.to })), ed = ['home', 'work'].filter(k => store.get(k, null));
-  if (L.length) o.push(`<div class="act pad"><button class="alt" data-x="star">${T(sv ? '★ Saved. Tap to remove' : '☆ Save this trip')}</button>${ed.map(k => `<button class="alt" data-x="edit-${k}">${T(k === 'home' ? 'Change home' : 'Change work')}</button>`).join('')}</div>`);
+  if (L.length) o.push(`<div class="act pad">${HOSTED ? `<button data-x="share">${T('Share this trip')}</button>` : ''}<button class="alt" data-x="star">${T(sv ? '★ Saved. Tap to remove' : '☆ Save this trip')}</button>${ed.map(k => `<button class="alt" data-x="edit-${k}">${T(k === 'home' ? 'Change home' : 'Change work')}</button>`).join('')}</div>`);
   $('out').innerHTML = o.join('');
 }
 function steps(j) {
@@ -127,11 +127,22 @@ function steps(j) {
     const plate = l.m === 'r' ? `<span class="plate" style="--c:${color(l)}">${T('Train {n}', { n: esc(l.no) })}</span>` : `<button class="plate" data-r="${l.r}" style="--c:${color(l)}">${esc(l.m === 'a' || l.m === 'f' || l.m === 't' ? T(NAME[l.m]) + ': ' + r.l : r.n)}</button>`;
     const freq = l.m === 'r' ? '' : l.m === 'm' || l.m === 'f' || l.m === 't' ? T('Every {n} min or so. ', { n: num(Math.round(l.h)) }) : T('No published times. ');
     h.push(`<li style="--c:${color(l)}"><time>${est ? '~' : ''}${hm(l.dep)}</time><b>${esc(sname(a))}</b><div>${plate}${al.slice(0, 7).map(x => `<button class="plate alt" data-r="${G.R.indexOf(x)}">${esc(x.n)}</button>`).join('')}${al.length > 7 ? `<span class="plate alt">${T('+{n} more', { n: num(al.length - 7) })}</span>` : ''}</div>
-<p>${al.length ? T('Any of these will do. ') : ''}${freq}${T(n > 1 ? 'Towards {x}, {n} stops, {d}.' : 'Towards {x}, {n} stop, {d}.', { x: esc(sname(q[q.length - 1])), n: num(n), d: dur(l.arr - l.dep) })}</p>${ap ? `<p class="warn">${T(G.S[a].near ? 'Stop position is approximate, shown near {x}. Ask locally for the exact spot.' : 'Stop position is approximate. Ask locally for the exact spot.', { x: esc(nm(G.S[a].near)) })}</p>` : ''}${'bn'.includes(l.m) && !r.ok ? `<p>${T('Route from a community list, not confirmed by WBTC.')}</p>` : ''}</li>`);
+<p>${al.length ? T('Any of these will do. ') : ''}${freq}${T(n > 1 ? 'Towards {x}, {n} stops, {d}.' : 'Towards {x}, {n} stop, {d}.', { x: esc(sname(q[q.length - 1])), n: num(n), d: dur(l.arr - l.dep) })}</p>${lastNote(l)}${ap ? `<p class="warn">${T(G.S[a].near ? 'Stop position is approximate, shown near {x}. Ask locally for the exact spot.' : 'Stop position is approximate. Ask locally for the exact spot.', { x: esc(nm(G.S[a].near)) })}</p>` : ''}${'bn'.includes(l.m) && !r.ok ? `<p>${T('Route from a community list, not confirmed by WBTC.')}</p>` : ''}</li>`);
     const nx = j.L[i + 1]; if (nx && nx.walk) h.push(`<li style="--c:${color(l)}"><time>${est ? '~' : ''}${hm(l.arr)}</time>${T('<b>Get off at {x}</b>', { x: esc(sname(b)) })}</li>`);
   });
   h.push(`<li><time>~${hm(j.end)}</time><b>${esc(nm(res.to.n))}</b></li>`); return `<ol class="steps">${h.join('')}</ol>${HOSTED ? `<p class="note"><a href="${esc(report(j))}" target="_blank" rel="noopener">${T('Report a mistake in this trip')}</a></p>` : ''}`;
 }
+function lastNote(l) { if (!'mr'.includes(l.m)) return ''; const t = X.last(G, l, res.day); return t >= l.dep - 1 && t - l.dep < 75 ? `<p class="warn">${T('Last one from here today: {t}', { t: hm(t) })}</p>` : ''; }
+// A link to a trip. A phone's own position is never shared: the nearest known stop stands in for it.
+const cover = x => { if (x.n !== ME) return x; const n = G.near(x.p, 5).find(([s]) => G.S[s].ap < 2); return n ? { n: G.S[n[0]].n, p: G.S[n[0]].p } : null; };
+const linkTo = (a, b) => { const f = x => { const [lo, la] = ll(x.p); return `${x.n}@${la.toFixed(5)},${lo.toFixed(5)}`; }; return location.origin + location.pathname + '#' + new URLSearchParams({ from: f(a), to: f(b) }); };
+function fromLink() { const q = new URLSearchParams(location.hash.slice(1)), g = k => { const m = (q.get(k) || '').match(/^(.{1,80})@(-?[\d.]+),(-?[\d.]+)$/); if (!m) return null; const p = X.xy(+m[2], +m[3]); return p.every(Number.isFinite) && Math.hypot(...p) < 300 ? { n: m[1], p } : null; }, a = g('from'), b = g('to'); return a && b ? [a, b] : null; }
+async function share(btn) {
+  const a = cover(res.from), b = cover(res.to), j = res.list[Math.max(0, open)]; if (!a || !b) return;
+  const text = `${nm(a.n)} → ${nm(b.n)}: ${range(j)}\n` + j.rides.map(l => `${lab(G.R[l.r])}${l.no ? ' ' + l.no : ''}: ${sname(G.P[l.pi].q[l.bi])} → ${sname(G.P[l.pi].q[l.ai])}`).join('\n'), url = linkTo(a, b);
+  try { if (navigator.share) await navigator.share({ title: 'Jabo Kolkata', text, url }); else { await navigator.clipboard.writeText(text + '\n' + url); btn.textContent = T('Copied'); } } catch { /* closed without sharing */ }
+}
+let installer = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; if (G) recents(); }); addEventListener('appinstalled', () => { installer = null; recents(); });
 function report(j) { // opens a prefilled GitHub issue; a phone's exact position is never included
   const t = `${res.from.n} to ${res.to.n}`, b = `Trip: ${t}\nSuggested: ${j.rides.map(l => `${NAME[l.m]} ${G.R[l.r].n} from ${G.S[G.P[l.pi].q[l.bi]].n} to ${G.S[G.P[l.pi].q[l.ai]].n}`).join(', then ')}\n\nWhat is wrong, and what should it be?\n`;
   return `${REPO}/issues/new?title=${encodeURIComponent('Wrong trip: ' + t)}&body=${encodeURIComponent(b)}`;
@@ -388,6 +399,7 @@ async function start() {
   for (const p of places) { const n = p[0]; if (got.has(n) || !['Area', 'Town'].includes(p[3])) continue; const r = BIG.has(n) ? 6 : MID.has(n) ? 20 : p[1] > 22.4 && p[1] < 22.75 && p[2] > 88.25 && p[2] < 88.52 ? 85 : 999; if (r < 999) { got.add(n); areas.push({ n, p: X.xy(p[1], p[2]), r, big: r === 6 }); } } areas.sort((a, b) => a.r - b.r);
   vehicles(); count(); setInterval(count, 3000); requestAnimationFrame(frame); startGL();
   const s = window.claude?.hot?.data, last = store.get('rec', [])[0], a = s?.from || last?.a, b = s?.to || last?.b;
+  const lk = fromLink(); if (lk) { set('from', back(lk[0])); set('to', back(lk[1])); history.replaceState(null, '', location.pathname); return go(); }
   if ($('from').value || $('to').value) return go();
   if (a && b) { set('from', back(a)); set('to', back(b)); } else { set('from', X.find(items, 'Garia', 1)[0]); set('to', X.find(items, 'Sector V', 1)[0]); } go();
 }

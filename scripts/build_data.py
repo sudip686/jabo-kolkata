@@ -113,7 +113,14 @@ for s,x in B.items():
   elif g is not None:new[s]=(p,3,'');how['between neighbours, wide']+=1
   else:new[s]=(p,3,B[nr]['stop_name']);how['next to known stop']+=1
 print(dict(how))
-n0=len(pos)
+# A stop that drags one route far off course between two close neighbours is another place with that name: give the route its own.
+near2=lambda t:pos.get(t) or (new[t][0] if t in new else None);cut=0
+for k,q in Q.items():
+  for i in range(1,len(q)-1):
+    a,b,c=(near2(t) for t in q[i-1:i+2])
+    if a and b and c and math.dist(a,c)<8 and math.dist(a,b)+math.dist(b,c)-math.dist(a,c)>10:
+      t=q[i].split('#')[0]+f'#r{cut}';B[t]=dict(B[q[i]],lat='',lon='');new[t]=(((a[0]+c[0])/2,(a[1]+c[1])/2),2,'');q[i]=t;cut+=1
+print('off-course appearances given their own stop',cut)
 for s,x in B.items():
   if s in pos:p,ap,nr=pos[s],fixed.get(s,0),''
   elif s in new:p,ap,nr=new[s]

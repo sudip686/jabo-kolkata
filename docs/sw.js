@@ -1,6 +1,6 @@
 // Keeps the app and its route data on the phone. Fresh files win when online;
 // the saved copy is used when the network is missing or slow.
-const NAME = 'jabo-v8', CORE = ['./', 'index.html', 'app.js', 'router.js', 'bn.js', 'landmarks.js', 'network.json', 'places.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const NAME = 'jabo-v9', CORE = ['./', 'index.html', 'app.js', 'router.js', 'bn.js', 'landmarks.js', 'network.json', 'places.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(NAME).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('jabo-') && n !== NAME).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
