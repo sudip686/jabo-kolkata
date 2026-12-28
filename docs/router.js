@@ -179,7 +179,7 @@
   // Be there by a given time: find the ways to go, then fit each one backwards from the deadline.
   function planBy(G, from, to, by, day, modes, now = -1) {
     const seen = new Map();
-    for (const lead of [130, 55]) sweep(G, from, to, Math.max(240, by - lead), day, modes, j => { const L = backward(G, j.L, by, day); if (!L) return; const x = finish(L, j), k = shape(G, x); if (x.leave < now) return; x.cost = cost({ ...x, end: by }, x.leave); if (!seen.has(k) || seen.get(k).cost > x.cost) seen.set(k, x); });
+    for (const lead of [130, 55]) sweep(G, from, to, Math.max(240, by - lead), day, modes, j => { const L = backward(G, j.L, by, day); if (!L) return; const x = finish(L, j), k = shape(G, x); if (x.leave < now) { if (x.rides[0].dep - (x.L[0].walk || 0) < now) return; x.leave = now; } /* no spare minutes, but still in time */ x.cost = cost({ ...x, end: by }, x.leave); if (!seen.has(k) || seen.get(k).cost > x.cost) seen.set(k, x); });
     return choose(G, from, to, [...seen.values()]);
   }
 
