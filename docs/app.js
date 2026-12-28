@@ -336,7 +336,7 @@ function render() { isDarkNow = isDark();
   for (const [, o] of paint) o.parts ? landmark(o) : body(o);
   if (j) { pin(res.from, 'A'); pin(res.to, 'B'); }
   drawMe();
-  queue.forEach(a => put(...a)); $('osm').hidden = !(base || flat || roadShown); $('osmr').hidden = !roadShown; $('osmv').hidden = !base;
+  queue.forEach(a => put(...a)); if (!flat) drawSpots(!!j || focusRoute !== null); $('osm').hidden = !(base || flat || roadShown); $('osmr').hidden = !roadShown; $('osmv').hidden = !base;
 
 }
 // Base map: MapLibre with OpenFreeMap vector tiles (streets, water, parks, 3D buildings). It sits under this canvas and
@@ -356,13 +356,51 @@ async function startGL() {
     gl = new maplibregl.Map({ container: $('gl').firstElementChild, style: cityStyle(glDark), interactive: false, attributionControl: false, fadeDuration: 0, maxPitch: 70, pixelRatio: Math.min(2, devicePixelRatio || 1) / GLK, ...glCam() });
     let got = 0; const lost = () => { if (!got) { glOn = false; glFail = true; dirty = true; } }; // map server unreachable: use the drawn map
     const show = () => { if (glFail || glOn) return; glOn = true; dirty = true; $('mapbox').classList.add('gl'); gl.resize(); }; // as soon as a few pieces are in, without waiting for the farthest ones
-    gl.on('data', e => { if (e.tile && e.tile.state === 'loaded' && ++got === 4) setTimeout(show, 150); }); gl.on('error', lost);
+    gl.on('data', e => { if (e.tile && e.tile.state === 'loaded' && ++got === 4) setTimeout(show, 150); if (e.tile && !fresh) { fresh = true; setTimeout(() => { if (glOn) tileSpots(); else fresh = false; }, 900); } });
+    gl.on('idle', () => { if (glOn) tileSpots(); }); gl.on('error', lost);
     gl.on('load', show);
     gl.on('webglcontextlost', () => { glOn = false; glFail = true; dirty = true; });
   } catch { early = null; glFail = true; dirty = true; }
 }
 function themeGL() { if (gl && isDark() !== glDark) { glDark = isDark(); gl.setStyle(cityStyle(glDark)); } }
-const poi = on => { if (glOn) for (const l of gl.getStyle().layers) if (/^poi_/.test(l.id)) gl.setLayoutProperty(l.id, 'visibility', on ? 'visible' : 'none'); };
+
+// ---------- names of places on the map (see labels.js)
+const spots = [], spotAt = new Map(); let fresh = false, spotDirty = false, shown = [];
+const isDarkLabel = c => isDarkNow ? shade(c, 1.5) : c;
+function addSpot(n, p, k, min, bn) {
+  if (!n || n.length < 3 || LABELS.junk.test(n)) return; const key = X.skel(n); if (key.length < 3) return; const l = spotAt.get(key) || []; if (l.some(o => G.D(o.p, p) < .35)) return; // the same place from another source
+  const o = { n, p, k, min, bn }; l.push(o); spotAt.set(key, l); spots.push(o); spotDirty = true;
+}
+function ownSpots(places) {
+  for (const [n, la, lo, k, z] of LABELS.famous) addSpot(n, X.xy(la, lo), k, z);
+  for (const la of [22.548, 22.603, 22.67]) { const y = X.xy(la, 88.34)[1], p = G.river.flat().sort((a, b) => Math.abs(a[1] - y) - Math.abs(b[1] - y))[0]; if (p) addSpot('Hooghly River', p, 'water', 30, 'হুগলি নদী'); }
+  dirty = true; let i = 0; (function some() { // a few at a time, so the screen never stutters
+    for (const end = Math.min(places.length, i + 500); i < end; i++) { const x = places[i], k = LABELS.own[x[3]]; if (!k) continue; const w = x[4], b = LABELS.kinds[k][2] * (x[3] === 'Landmark' && x[4] < 6 ? 2.6 : 1), m = w >= 8 ? 60 : w === 7 ? b * .75 : w === 6 ? b * .9 : w >= 4 ? b * 1.15 : b * 1.6; addSpot(x[0], X.xy(x[1], x[2]), k, m); }
+    dirty = true; if (i < places.length) setTimeout(some, 40);
+  })();
+}
+function tileSpots() { // points in the street map pieces that are loaded now
+  fresh = false; for (const f of gl.querySourceFeatures('openmaptiles', { sourceLayer: 'poi' })) { const a = f.properties, k = LABELS.osm(a.class, a.subclass), g = f.geometry.coordinates; if (k) addSpot(a['name:latin'] || a.name, X.xy(g[1], g[0]), k, LABELS.kinds[k][2] * (a.rank <= 5 ? 1 : a.rank <= 15 ? 1.2 : 1.5), a['name:bn']); }
+  for (const f of gl.querySourceFeatures('openmaptiles', { sourceLayer: 'water_name' })) if (f.geometry.type === 'Point') addSpot(f.properties['name:latin'] || f.properties.name, X.xy(f.geometry.coordinates[1], f.geometry.coordinates[0]), 'water', LABELS.kinds.water[2], f.properties['name:bn']);
+  dirty = true;
+}
+const icons = new Map(), icon = k => { let p = icons.get(k); if (!p) icons.set(k, p = new Path2D(LABELS.kinds[k][3])); return p; };
+const lines2 = new Map(), twoLines = s => { let o = lines2.get(s); if (!o) { const w = (s.length > 38 ? s.slice(0, 36).trim() + '…' : s).split(' '); let a = w.shift(); while (w.length && (a + ' ' + w[0]).length <= 17) a += ' ' + w.shift(); o = w.length ? [a, w.join(' ')] : [a]; lines2.set(s, o); } return o; };
+function drawSpots(busy) { // after our own stations, so those always win the space
+  shown = []; if (spotDirty) { spotDirty = false; spots.sort((a, b) => a.min - b.min); }
+  const s = view.s, z = fix ? s * 2.5 : busy && !tour ? s * .75 : s, far = (W + H * 1.7) / s, max = (W < 600 ? 22 : 44) * (busy ? .7 : 1), f = '600 12.500px ' + F; let n = 0;
+  for (const o of spots) { if (o.min > z || n >= max) break; const dx = o.p[0] - view.x, dy = o.p[1] - view.y; if (dx > far || dx < -far || dy > far || dy < -far) continue; const q = pj(o.p); if (!q || q[2] < .5 || q[0] < 14 || q[0] > W - 14 || q[1] < 12 || q[1] > H - 34) continue;
+    const [name, c0, , path] = LABELS.kinds[o.k], t = twoLines(lang === 'bn' && o.bn || nm(o.n)), r = path ? 8.5 : 0, [x, y] = q; cx.font = f; const w = Math.max(...t.map(l => { const k = f + l; let v = widths.get(k); if (!v) widths.set(k, v = cx.measureText(l).width); return v; })), b = [x - Math.max(w / 2, r) - 3, y - r - 2, x + Math.max(w / 2, r) + 3, y + r + 14 * t.length + (r ? 2 : -4)];
+    if (taken.some(k => k[0] < b[2] && k[2] > b[0] && k[1] < b[3] && k[3] > b[1]) || named.some(k => k[0] === t.join(' ') && Math.hypot(k[1] - x, k[2] - y) < 60)) continue; taken.push(b); named.push([t.join(' '), x, y]); shown.push({ o, b, x, y }); n++;
+    const c = o.k === 'gate' && isDarkNow ? '#ffc61a' : isDarkLabel(c0); cx.lineJoin = cx.lineCap = 'round';
+    if (r) { cx.beginPath(); cx.arc(x, y, r + 1.5, 0, 7); cx.fillStyle = col.land; cx.fill(); cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fillStyle = c; cx.fill(); cx.save(); cx.translate(x - 6, y - 6); cx.scale(.75, .75); cx.strokeStyle = isDarkNow ? '#14181c' : o.k === 'gate' ? '#ffc61a' : '#fff'; cx.lineWidth = 1.9; cx.stroke(icon(o.k)); cx.restore(); }
+    cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.strokeStyle = col.land; cx.lineWidth = 3.5; t.forEach((l, i) => { const Y = y + (r ? r + 9 : 0) + i * 14; cx.strokeText(l, x, Y); cx.fillStyle = c; cx.fillText(l, x, Y); });
+  }
+}
+function showSpot(o) {
+  here = { n: o.n, p: o.p }; const nr = G.near(o.p, 3).find(([s]) => G.S[s].ap < 2 && G.S[s].at.length && !G.wet(o.p, G.S[s].p)), P = $('pop'); P.hidden = false; dirty = true;
+  P.innerHTML = `<button class="x" aria-label="Close">×</button><h3>${esc(lang === 'bn' && o.bn || nm(o.n))}</h3><p>${T(LABELS.kinds[o.k][0])}${nr ? '. ' + T('Nearest stop: {x}, {d} on foot.', { x: esc(sname(nr[0])), d: dur(Math.max(1, X.walkMin(nr[1]))) }) : ''}</p>${ends()}`;
+}
 let streets = HOSTED && store.get('streets', true); const tc = new Map();
 function tiles() {
   const [w, n] = ll(un(0, 0)), [e, s] = ll(un(W, H)), z = Math.max(8, Math.min(18, Math.round(Math.log2(view.s * 40030 * Math.cos(22.57 * Math.PI / 180) / 256)))), N = 2 ** z;
@@ -434,7 +472,7 @@ function tap(x, y) {
   if (fix) return;
   const v = veh.map(v => [Math.hypot((v.sx ?? -999) - x, (v.sy ?? 0) - y), v]).sort((a, b) => a[0] - b[0])[0]; if (v && v[0] < 16) { ride = v[1].id; popVeh(v[1]); return; }
   const w = un(x, y); let b = null, bd = 16; for (const s of items) if (s.stops && s.ap < 3 && (view.s > STOPS || /[mr]/.test(s.m))) { const q = pj(s.p); if (!q) continue; const d = Math.hypot(q[0] - x, q[1] - y); if (d < bd) { bd = d; b = s; } }
-  if (b) return showStop(b); const n = G.near(w, 6).find(([s]) => G.S[s].ap < 3); here = { n: n ? T('Near {x}', { x: sname(n[0]) }) : T('Point on map'), p: w }; $('pop').hidden = false; $('pop').innerHTML = `<button class="x" aria-label="Close">×</button><h3>${esc(here.n)}</h3>${ends()}`;
+  if (b) return showStop(b); const sp = shown.filter(k => x > k.b[0] - 4 && x < k.b[2] + 4 && y > k.b[1] - 4 && y < k.b[3] + 4)[0]; if (sp) return showSpot(sp.o); const n = G.near(w, 6).find(([s]) => G.S[s].ap < 3); here = { n: n ? T('Near {x}', { x: sname(n[0]) }) : T('Point on map'), p: w }; $('pop').hidden = false; $('pop').innerHTML = `<button class="x" aria-label="Close">×</button><h3>${esc(here.n)}</h3>${ends()}`;
 }
 const pts = new Map(); let moved = 0, two = null, fling = null, lastTap = 0;
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); if (tour) endTour(true); pts.set(e.pointerId, [e.offsetX, e.offsetY]); moved = pts.size > 1 ? 99 : 0; two = null; fling = null; run = false; cv.turning = e.button === 2 || e.ctrlKey; });
@@ -602,8 +640,8 @@ let fix = null, fixes = store.get('fixes', {}), sent = store.get('sent', {});
 const unsent = () => Object.keys(fixes).filter(n => !sent[n]);
 function fixQueue() { const u = new Map(); G.P.forEach(p => { if ('bn'.includes(p.m)) new Set(p.q).forEach(s => u.set(s, (u.get(s) || 0) + 1)); }); return [...u].filter(([s]) => G.S[s].ap > 1 && !fixes[G.S[s].n]).sort((a, b) => b[1] - a[1]).map(x => x[0]); }
 function between(s) { let best = null; for (const [pi, i] of G.S[s].at) { const p = G.P[pi]; if (!'bn'.includes(p.m)) continue; const a = p.q[i - 1], b = p.q[i + 1], v = (a !== undefined && G.S[a].ap < 2) + (b !== undefined && G.S[b].ap < 2); if (!best || v > best.v) best = { v, a, b, r: G.R[p.r].n }; } return best; }
-function startFix(s) { const q = fixQueue(); if (s !== undefined) { if (q.includes(s)) q.splice(q.indexOf(s), 1); q.unshift(s); } fix = { q, i: 0 }; res = null; focusRoute = null; ride = null; document.body.classList.add('fix'); mode(0, true); poi(true); showFix(); }
-function endFix() { fix = null; document.body.classList.remove('fix'); $('pop').hidden = true; poi(false); mode(1, store.get('streets', true)); view.gx = view.gy = 0; view.gs = 34; anim(); $('tabF').onclick(); }
+function startFix(s) { const q = fixQueue(); if (s !== undefined) { if (q.includes(s)) q.splice(q.indexOf(s), 1); q.unshift(s); } fix = { q, i: 0 }; res = null; focusRoute = null; ride = null; document.body.classList.add('fix'); mode(0, true); showFix(); }
+function endFix() { fix = null; document.body.classList.remove('fix'); $('pop').hidden = true; mode(1, store.get('streets', true)); view.gx = view.gy = 0; view.gs = 34; anim(); $('tabF').onclick(); }
 function showFix() {
   const s = fix.q[fix.i], P = $('pop'), n = unsent().length; P.hidden = false;
   if (s === undefined) { P.innerHTML = `<h3>${T('That was the last one. Thank you.')}</h3><div class="act"><button data-f="end">${T('Finish')}</button></div>`; return; }
@@ -644,7 +682,7 @@ async function start() {
   const seen = new Set(); G.P.forEach(p => { if ('mr'.includes(p.m)) for (let i = 1; i < p.q.length; i++) { const a = p.q[i - 1], b = p.q[i], k = p.m + Math.min(a, b) + '-' + Math.max(a, b); if (seen.has(k) || !G.sh[k.slice(1)]) continue; seen.add(k); const s = seg(a, b).p; lines.push({ m: p.m, p: s, b: bb(s), c: p.m === 'm' ? LINE[G.R[p.r].n.split(' ')[0]] : '' }); } });
   const BIG = new Set(['Kolkata', 'Howrah', 'Salt Lake', 'New Town', 'Barrackpore', 'Barasat', 'Baruipur', 'Serampore', 'Uluberia', 'Kalyani', 'Budge Budge']), MID = new Set(['Behala', 'Jadavpur', 'Gariahat', 'Ballygunge', 'Alipore', 'Tollygunge', 'Shyambazar', 'Dum Dum', 'Garia', 'Kasba', 'Tangra', 'Rajarhat', 'Bally', 'Santragachi', 'Shibpur', 'Sonarpur', 'Joka', 'Baranagar', 'Lake Town']), got = new Set();
   for (const p of places) { const n = p[0]; if (got.has(n) || !['Area', 'Town'].includes(p[3])) continue; const r = BIG.has(n) ? 6 : MID.has(n) ? 20 : p[1] > 22.4 && p[1] < 22.75 && p[2] > 88.25 && p[2] < 88.52 ? 85 : 999; if (r < 999) { got.add(n); areas.push({ n, p: X.xy(p[1], p[2]), r, big: r === 6 }); } } areas.sort((a, b) => a.r - b.r);
-  vehicles(); count(); setInterval(count, 3000); requestAnimationFrame(frame); startGL(); startGPS();
+  setTimeout(ownSpots, 1200, places); vehicles(); count(); setInterval(count, 3000); requestAnimationFrame(frame); startGL(); startGPS();
   const s = window.claude?.hot?.data, last = store.get('rec', [])[0], a = s?.from || last?.a, b = s?.to || last?.b;
   const lk = fromLink(); if (lk) { set('from', back(lk[0])); set('to', back(lk[1])); history.replaceState(null, '', location.pathname); return go(); }
   if ($('from').value || $('to').value) return go();

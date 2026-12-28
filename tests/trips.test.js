@@ -21,7 +21,7 @@ test('Bengali: every text the app asks for is translated', () => { const src = f
 test('Bengali: typed names reach the right stop', () => { for (const [q, n] of [['মধ্যমগ্রাম', /Madhyamgram/], ['বাগুইআটি', /Bagui/], ['পাটুলি', /Patuli/], ['সোনারপুর', /Sonarpur/]]) assert(Router.find(I, BN.latin(q)).slice(0, 3).some(x => n.test(x.n)), q + ' ' + BN.latin(q)); });
 test('Bengali: metro stations all have names', () => { const miss = G.S.filter(s => s.m === 'm' && !BN.names[s.k]).map(s => s.n); assert.deepEqual(miss, []); });
 
-test('the page and the offline copy carry the same version', () => { const d = f => fs.readFileSync(path.join(__dirname, '../docs', f), 'utf8'), v = d('sw.js').match(/jabo-v(\d+)/)[1], h = [...d('index.html').matchAll(/\.js\?v=(\d+)/g)].map(m => m[1]); assert.equal(h.length, 5); assert(h.every(x => x === v), h.join()); });
+test('the page and the offline copy carry the same version', () => { const d = f => fs.readFileSync(path.join(__dirname, '../docs', f), 'utf8'), v = d('sw.js').match(/jabo-v(\d+)/)[1], h = [...d('index.html').matchAll(/\.js\?v=(\d+)/g)].map(m => m[1]); assert.equal(h.length, 6); assert(h.every(x => x === v), h.join()); });
 
 test('no bus hop jumps between two places that share a name', () => { const far = []; for (const p of G.P) if ('bn'.includes(p.m)) for (let i = 1; i < p.q.length; i++) if (/Ramnagar/.test(G.S[p.q[i]].n + G.S[p.q[i - 1]].n) && G.D(G.S[p.q[i]].p, G.S[p.q[i - 1]].p) > 60) far.push(G.R[p.r].n); assert.deepEqual(far, []); });
 
@@ -48,3 +48,9 @@ test('metro: real departures, right counts, whole run in order', () => {
   const j = plan('Dum Dum', 'Park Street')[0].rides[0]; assert(!j.h && j.dep >= 570); });
 test('government buses only: no private bus is offered', () => { const p = q => Router.find(I, q)[0]; let n = 0; for (const [a, b] of [['Behala', 'Howrah'], ['Garia', 'Sector V'], ['Barasat', 'Esplanade']]) for (const j of Router.plan(G, p(a), p(b), 600, 1, 'bng').all) for (const l of j.rides) { n++; assert(G.R[l.r].gov, G.R[l.r].n); } assert(n >= 3); });
 test('arrive by: if leaving now gets you there in time, it is offered', () => { const p = q => Router.find(I, q)[0]; let n = 0; for (const [a, b] of [['Garia', 'Sector V'], ['Sonarpur', 'Esplanade'], ['Dum Dum', 'Kalighat'], ['Barasat', 'Howrah']]) for (let now = 480; now < 560; now += 7) { const f = Router.plan(G, p(a), p(b), now, 1, 'mrft').all.filter(j => j.end <= 600); if (!f.length) continue; n++; const l = Router.planBy(G, p(a), p(b), 600, 1, 'mrft', now).list; assert(l.length, `${a} > ${b} at ${now}`); for (const j of l) assert(j.leave >= now && j.end <= 600.01); } assert(n > 15); });
+
+test('map labels: every kind has a name, colour, zoom and Bengali word, and every source points to a real kind', () => {
+  const L = new Function(fs.readFileSync(path.join(__dirname, '../docs/labels.js'), 'utf8') + ';return LABELS')(), bn = fs.readFileSync(path.join(__dirname, '../docs/bn.js'), 'utf8');
+  for (const [k, v] of Object.entries(L.kinds)) { assert.equal(v.length, 4, k); assert.match(v[1], /^#[0-9a-f]{6}$/); assert(v[2] > 0); assert(bn.includes('"' + v[0] + '":') || bn.includes("'" + v[0] + "':"), 'Bengali for ' + v[0]); }
+  for (const k of Object.values(L.own)) assert(L.kinds[k], k); for (const f of L.famous) { assert(L.kinds[f[3]], f[0]); assert(f[1] > 22.4 && f[1] < 22.7 && f[2] > 88.2 && f[2] < 88.6, f[0]); }
+  assert.equal(L.osm('hospital', 'hospital'), 'hospital'); assert.equal(L.osm('atm', 'atm'), undefined); });

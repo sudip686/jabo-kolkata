@@ -31,7 +31,7 @@ node --test
 
 `python3 tests/phone_check.py` runs the app at phone size in Chrome, including offline (its first lines say how).
 
-When you change a file in `docs`, raise the version number in both `docs/sw.js` (`jabo-v23`) and the script tags in `docs/index.html` (`?v=23`). A test checks that they agree.
+When you change a file in `docs`, raise the version number in both `docs/sw.js` (`jabo-v24`) and the script tags in `docs/index.html` (`?v=24`). A test checks that they agree.
 
 ## Road names
 
@@ -40,6 +40,10 @@ The roads a bus ride follows come from the FOSSGIS routing service (OpenStreetMa
 ## Approximate stops
 
 Tested on 45 stops with known positions: a stop placed halfway between its neighbours is typically 0.55 km out, and one in five is more than 1 km out. Placing it on the road between them instead is no better in practice (0.52 km), so that is not done. A person at the stop is the fix: "I am at this stop now" in the app.
+
+## Names on the map
+
+`docs/labels.js` holds the famous places, the kinds with their icons and colours, and how other sources map to them. Names come from that list, from `docs/places.json` (offline too) and, when zoomed in, from OpenStreetMap points in the street map. Stations always win the space.
 
 ## Not used
 
