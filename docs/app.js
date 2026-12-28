@@ -276,15 +276,17 @@ async function baseStyle(dark) {
 }
 const glCam = () => ({ center: ll([view.x, view.y]), zoom: Math.log2(102.7 * view.s * 360 / 512), pitch: A() * 180 / Math.PI, bearing: 0 });
 function syncGL() { const c = glCam(); gl.jumpTo(c); }
+// The engine and style are fetched while the route data loads, so the street map shows sooner.
+const engine = () => window.maplibregl ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/maplibre-gl.js'; s.onload = ok; s.onerror = no; document.head.append(s); });
+let early = null; const warm = () => { if (HOSTED && navigator.onLine && !early) { const d = isDark(); early = { d, p: Promise.all([baseStyle(d), engine()]) }; early.p.catch(() => {}); } };
 async function startGL() {
   if (!HOSTED) return; if (!navigator.onLine) { addEventListener('online', startGL, { once: true }); return; }
   try {
-    if (!window.maplibregl) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/maplibre-gl.js'; s.onload = ok; s.onerror = no; document.head.append(s); });
-    glDark = isDark(); const style = await baseStyle(glDark);
+    warm(); const [style] = await early.p; glDark = early.d; early = null;
     gl = new maplibregl.Map({ container: 'gl', style, interactive: false, attributionControl: false, fadeDuration: 0, maxPitch: 60, pixelRatio: Math.min(2, devicePixelRatio || 1), ...glCam() });
     gl.on('load', () => { glOn = true; dirty = true; $('mapbox').classList.add('gl'); gl.resize(); });
     gl.on('webglcontextlost', () => { glOn = false; glFail = true; dirty = true; });
-  } catch { glFail = true; dirty = true; }
+  } catch { early = null; glFail = true; dirty = true; }
 }
 async function themeGL() { if (gl && isDark() !== glDark) { glDark = isDark(); try { gl.setStyle(await baseStyle(glDark)); } catch {} } }
 const poi = on => { if (glOn) for (const l of gl.getStyle().layers) if (/^poi_/.test(l.id)) gl.setLayoutProperty(l.id, 'visibility', on ? 'visible' : 'none'); };
@@ -389,7 +391,7 @@ function fixPanel() { // shown under the "Bus number or stop" tab
 $('out').addEventListener('click', e => { const b = e.target.closest('[data-fix]'); if (!b) return; const f = b.dataset.fix; if (f === 'go') startFix(); else if (f === 'one') startFix(+b.dataset.stop); else if (f === 'copy') navigator.clipboard.writeText(fixText(unsent())).then(() => { b.textContent = T('Copied'); }, () => {}); else if (f === 'send') { for (const n of unsent().slice(0, 60)) sent[n] = 1; store.set('sent', sent); setTimeout(() => { $('tabF').onclick(); }, 400); } });
 
 async function start() {
-  css(); speak(store.get('lang', /^bn/.test(navigator.language) ? 'bn' : 'en'), true); let net, places;
+  css(); speak(store.get('lang', /^bn/.test(navigator.language) ? 'bn' : 'en'), true); warm(); let net, places;
   try { [net, places] = await Promise.all(['network.json', 'places.json'].map(f => fetch(f + V).then(r => { if (!r.ok) throw r.status; return r.json(); }))); }
   catch { $('load').textContent = 'The route data did not load. Check your connection and reload.'; return; }
   { for (const n in fixes) { const d = s => Math.hypot(s[1] - fixes[n][0], s[2] - fixes[n][1]), s = net.stops.filter(s => s[3] === 'b' && s[0] === n).sort((a, b) => d(a) - d(b))[0]; if (s) { [s[1], s[2]] = fixes[n]; s[4] = 0; } } } // this phone's own fixes count at once
