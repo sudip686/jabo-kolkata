@@ -9,7 +9,7 @@ const cityStyle = dark => {
   const road = (id, c, col, w, min) => ({ id, type: 'line', ...src, 'source-layer': 'transportation', minzoom: min, filter: ['all', cls(...c), ['!=', ['get', 'brunnel'], 'tunnel']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': col, 'line-width': w } });
   const words = { 'text-font': ['Noto Sans Regular'], 'text-field': ['coalesce', ['get', 'name:latin'], ['get', 'name']] };
   return { version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', sources: { openmaptiles: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } },
-    light: { anchor: 'viewport', position: [1.3, 320, 42], intensity: dark ? .28 : .34, color: dark ? '#dbe9ff' : '#fff6e0' },
+    light: { anchor: 'viewport', position: [1.3, 320, 42], intensity: dark ? .28 : .24, color: dark ? '#dbe9ff' : '#ffffff' },
     sky: { 'sky-color': P.sky, 'horizon-color': P.fog, 'fog-color': P.fog, 'fog-ground-blend': .55, 'horizon-fog-blend': .7, 'sky-horizon-blend': .8, 'atmosphere-blend': 0 },
     layers: [
       { id: 'background', type: 'background', paint: { 'background-color': P.land } },
@@ -23,7 +23,7 @@ const cityStyle = dark => {
       road('street', ['secondary', 'tertiary'], P.main, z(11, 1.2, 14, 6, 18, 60), 11),
       road('avenue', ['motorway', 'trunk', 'primary'], P.main, z(9, 1.2, 12, 4, 14, 10, 18, 84), 9),
       { id: 'b3d', type: 'fill-extrusion', ...src, 'source-layer': 'building', minzoom: 13, filter: ['!=', ['get', 'hide_3d'], true], paint: { 'fill-extrusion-color': ['interpolate', ['linear'], h, 5, P.b[0], 25, P.b[1], 90, P.b[2]], 'fill-extrusion-height': grow(h), 'fill-extrusion-base': grow(b0), 'fill-extrusion-opacity': 1, 'fill-extrusion-vertical-gradient': true } },
-      { id: 'street_name', type: 'symbol', ...src, 'source-layer': 'transportation_name', minzoom: 15.6, filter: cls('motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor'), layout: { ...words, 'symbol-placement': 'line', 'text-size': 23 }, paint: { 'text-color': P.name, 'text-halo-color': P.halo, 'text-halo-width': 3 } },
+      { id: 'street_name', type: 'symbol', ...src, 'source-layer': 'transportation_name', minzoom: 16.4, filter: cls('motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor'), layout: { ...words, 'symbol-placement': 'line', 'text-size': 23 }, paint: { 'text-color': P.name, 'text-halo-color': P.halo, 'text-halo-width': 3 } },
       { id: 'poi_name', type: 'symbol', ...src, 'source-layer': 'poi', minzoom: 15.5, layout: { ...words, 'text-size': 23, visibility: 'none' }, paint: { 'text-color': P.name, 'text-halo-color': P.halo, 'text-halo-width': 3 } } // shown only while placing stops
     ] };
 };

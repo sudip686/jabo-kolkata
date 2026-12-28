@@ -371,12 +371,14 @@ function body(v) {
 function fitPts(p) { if (!p.length) return; const b = bb(p), w = Math.max(.8, b[2] - b[0]), h = Math.max(.8, b[3] - b[1]); const slim = W < 600; view.gy = (b[1] + b[3]) / 2; view.gs = Math.min(230, Math.max(5, Math.min(W * (slim ? .58 : .72) / w, (H - (slim ? 150 : 110)) * (tilt ? (slim ? .9 : 1) : .8) / h))); view.gx = (b[0] + b[2]) / 2 + (slim ? 26 / view.gs : 0); if (slim) view.gy += 8 / view.gs; view.ga = tilt ? TILT : 0; view.gb = 0; ride = null; $('pop').hidden = true; anim(); }
 function fit() { if (tour) return; const j = res && (res.show || res.list)[open]; if (res) fitPts([res.from.p, res.to.p, ...(j ? j.rides.flatMap(legPts) : [])]); }
 let run = false; function anim() { if (rm.matches) { view.x = view.gx; view.y = view.gy; view.s = view.gs; view.a = view.ga; view.b = view.gb; dirty = true; return; } run = true; }
+let slow = 16, lag = 0, lastF = 0, sharp = Math.min(2, devicePixelRatio || 1);
 let lastV = 0, lastT = 0, rode = null; function frame(t) {
   const dt = Math.min(120, t - lastT); lastT = t;
   requestAnimationFrame(frame); if (!G) return;
   if (t - lastV > (ride ? 60 : 250)) { lastV = t; vehicles(); dirty = true; if (ride) { const v = veh.find(v => v.id === ride); if (v) { view.gx = v.at[0]; view.gy = v.at[1]; if (ride !== rode) { rode = ride; view.gs = Math.max(view.gs, 430); if (tilt) view.ga = 1.02; } if (tilt && !rm.matches) view.gb = view.b + wrap(Math.PI / 2 - v.at[2] - view.b); if (rm.matches) anim(); else run = true; if (t % 1000 < 80) popVeh(v); } else { ride = null; $('pop').hidden = true; } } }
   if (!ride) rode = null; if (tour) fly(dt);
   if (run) { const k = 1 - Math.exp(-dt / 110), k2 = 1 - Math.exp(-dt / (ride || tour ? 420 : 140)); view.a += (view.ga - view.a) * k2; view.b = wrap(view.b + wrap(view.gb - view.b) * k2); view.x += (view.gx - view.x) * k; view.y += (view.gy - view.y) * k; view.s += (view.gs - view.s) * k; if (Math.abs(view.gx - view.x) * view.s < .3 && Math.abs(view.gy - view.y) * view.s < .3 && Math.abs(view.gs / view.s - 1) < .002 && Math.abs(view.ga - view.a) < .002 && Math.abs(wrap(view.gb - view.b)) < .002) run = false; dirty = true; }
+  if (glOn && streets && (run || pts.size) && t - lastF < 250) { slow = slow * .95 + (t - lastF) * .05; if (slow > 42 && ++lag > 30 && sharp > 1) { sharp = Math.max(1, sharp - .5); gl.setPixelRatio(sharp / GLK); lag = 0; slow = 16; } } lastF = t; // a slower phone gets a softer map rather than a jerky one
   if (dirty) { dirty = false; render(); $('north').hidden = Math.abs(view.b) < .03; $('north').firstElementChild.style.transform = `rotate(${-view.b}rad)`; }
 }
 function count() { const c = {}; veh.forEach(v => c[v.m] = (c[v.m] || 0) + 1); $('live').innerHTML = `<b>${T('{n} trains running', { n: num((c.r || 0) + (c.m || 0)) })}</b><br>${T('{r} local, {m} metro. By timetable, not GPS', { r: num(c.r || 0), m: num(c.m || 0) })}`; }
