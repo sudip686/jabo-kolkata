@@ -31,11 +31,15 @@ node --test
 
 `python3 tests/phone_check.py` runs the app at phone size in Chrome, including offline (its first lines say how).
 
-When you change a file in `docs`, raise the version number in both `docs/sw.js` (`jabo-v22`) and the script tags in `docs/index.html` (`?v=22`). A test checks that they agree.
+When you change a file in `docs`, raise the version number in both `docs/sw.js` (`jabo-v23`) and the script tags in `docs/index.html` (`?v=23`). A test checks that they agree.
 
 ## Road names
 
 The roads a bus ride follows come from the FOSSGIS routing service (OpenStreetMap data), asked for when a trip is opened. They are the likely roads between the stops, not a published route.
+
+## Approximate stops
+
+Tested on 45 stops with known positions: a stop placed halfway between its neighbours is typically 0.55 km out, and one in five is more than 1 km out. Placing it on the road between them instead is no better in practice (0.52 km), so that is not done. A person at the stop is the fix: "I am at this stop now" in the app.
 
 ## Not used
 
@@ -58,7 +62,7 @@ When a followed trip includes a bus or auto ride, the app notes how long it took
 - Metro: Blue, Green, Purple and Yellow Line trains from the official timetable, one by one (`data/metro_trains.json`). Times at stations in the middle can be a minute or two out. Orange Line: official hours and intervals.
 - Local trains: community copy of the timetable, not checked against the railway's own.
 - Buses: 131 of 605 routes match WBTC's list. The rest are community-made. No timings are published, so bus and auto times are estimates: straight distance between stops, times 1.45 for the road (from a small sample of city routes), at 15 km/h for buses and 18 km/h for autos.
-- Stops: about half the bus stops had no position in the source. Some are matched by hand, read off road crossings on the street map, or set from the post office of the same name (`data/stop_fixes.csv` says which). The rest are placed from their neighbours on each route. 1,128 of 2,455 are marked approximate in the app. Where one name means two far-apart places, such as Ramnagar, the build splits it.
+- Stops: about half the bus stops had no position in the source. Some are matched by hand, read off road crossings on the street map, or set from the post office of the same name (`data/stop_fixes.csv` says which). The rest are placed from their neighbours on each route. 1120 of 2,457 are marked approximate in the app. Where one name means two far-apart places, such as Ramnagar, the build splits it.
 - Fares: rough.
 - Bengali: screens are fully translated. About 280 of the busiest stops and stations have Bengali names; the rest show in English. The wording needs a check by a native speaker.
 
