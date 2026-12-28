@@ -43,3 +43,5 @@ This dataset is compiled from public information published by the people and org
 - [MobilityData GTFS Validator](https://github.com/MobilityData/gtfs-validator) for feed validation (see [docs/VALIDATION.md](docs/VALIDATION.md)).
 
 If you own one of these sources and want the credit changed or your data removed, open an issue.
+
+Fonts: Anek Latin and Anek Bangla, © The Anek Project Authors, SIL Open Font License 1.1 (`docs/fonts/OFL.txt`). Trimmed to the weights and widths used.
