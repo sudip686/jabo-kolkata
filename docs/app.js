@@ -373,8 +373,11 @@ function addSpot(n, p, k, min, bn) {
 }
 function ownSpots(places) {
   for (const [n, la, lo, k, z] of LABELS.famous) addSpot(n, X.xy(la, lo), k, z);
-  const river = G.river.flat().sort((a, b) => Math.abs(a[1] - X.xy(22.56, 88.33)[1]) - Math.abs(b[1] - X.xy(22.56, 88.33)[1]))[0]; if (river) addSpot('Hooghly River', river, 'water', 30);
-  for (const x of places) { const k = LABELS.own[x[3]]; if (!k) continue; const w = x[4], b = LABELS.kinds[k][2] * (x[3] === 'Landmark' && x[4] < 6 ? 2.6 : 1), m = w >= 8 ? 60 : w === 7 ? b * .75 : w === 6 ? b * .9 : w >= 4 ? b * 1.15 : b * 1.6; addSpot(x[0], X.xy(x[1], x[2]), k, m); }
+  for (const la of [22.548, 22.603, 22.67]) { const y = X.xy(la, 88.34)[1], p = G.river.flat().sort((a, b) => Math.abs(a[1] - y) - Math.abs(b[1] - y))[0]; if (p) addSpot('Hooghly River', p, 'water', 30, 'হুগলি নদী'); }
+  dirty = true; let i = 0; (function some() { // a few at a time, so the screen never stutters
+    for (const end = Math.min(places.length, i + 500); i < end; i++) { const x = places[i], k = LABELS.own[x[3]]; if (!k) continue; const w = x[4], b = LABELS.kinds[k][2] * (x[3] === 'Landmark' && x[4] < 6 ? 2.6 : 1), m = w >= 8 ? 60 : w === 7 ? b * .75 : w === 6 ? b * .9 : w >= 4 ? b * 1.15 : b * 1.6; addSpot(x[0], X.xy(x[1], x[2]), k, m); }
+    dirty = true; if (i < places.length) setTimeout(some, 40);
+  })();
 }
 function tileSpots() { // points in the street map pieces that are loaded now
   fresh = false; for (const f of gl.querySourceFeatures('openmaptiles', { sourceLayer: 'poi' })) { const a = f.properties, k = LABELS.osm(a.class, a.subclass), g = f.geometry.coordinates; if (k) addSpot(a['name:latin'] || a.name, X.xy(g[1], g[0]), k, LABELS.kinds[k][2] * (a.rank <= 5 ? 1 : a.rank <= 15 ? 1.2 : 1.5), a['name:bn']); }
@@ -679,7 +682,7 @@ async function start() {
   const seen = new Set(); G.P.forEach(p => { if ('mr'.includes(p.m)) for (let i = 1; i < p.q.length; i++) { const a = p.q[i - 1], b = p.q[i], k = p.m + Math.min(a, b) + '-' + Math.max(a, b); if (seen.has(k) || !G.sh[k.slice(1)]) continue; seen.add(k); const s = seg(a, b).p; lines.push({ m: p.m, p: s, b: bb(s), c: p.m === 'm' ? LINE[G.R[p.r].n.split(' ')[0]] : '' }); } });
   const BIG = new Set(['Kolkata', 'Howrah', 'Salt Lake', 'New Town', 'Barrackpore', 'Barasat', 'Baruipur', 'Serampore', 'Uluberia', 'Kalyani', 'Budge Budge']), MID = new Set(['Behala', 'Jadavpur', 'Gariahat', 'Ballygunge', 'Alipore', 'Tollygunge', 'Shyambazar', 'Dum Dum', 'Garia', 'Kasba', 'Tangra', 'Rajarhat', 'Bally', 'Santragachi', 'Shibpur', 'Sonarpur', 'Joka', 'Baranagar', 'Lake Town']), got = new Set();
   for (const p of places) { const n = p[0]; if (got.has(n) || !['Area', 'Town'].includes(p[3])) continue; const r = BIG.has(n) ? 6 : MID.has(n) ? 20 : p[1] > 22.4 && p[1] < 22.75 && p[2] > 88.25 && p[2] < 88.52 ? 85 : 999; if (r < 999) { got.add(n); areas.push({ n, p: X.xy(p[1], p[2]), r, big: r === 6 }); } } areas.sort((a, b) => a.r - b.r);
-  ownSpots(places); vehicles(); count(); setInterval(count, 3000); requestAnimationFrame(frame); startGL(); startGPS();
+  setTimeout(ownSpots, 1200, places); vehicles(); count(); setInterval(count, 3000); requestAnimationFrame(frame); startGL(); startGPS();
   const s = window.claude?.hot?.data, last = store.get('rec', [])[0], a = s?.from || last?.a, b = s?.to || last?.b;
   const lk = fromLink(); if (lk) { set('from', back(lk[0])); set('to', back(lk[1])); history.replaceState(null, '', location.pathname); return go(); }
   if ($('from').value || $('to').value) return go();

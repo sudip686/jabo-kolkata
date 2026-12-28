@@ -48,3 +48,9 @@ test('metro: real departures, right counts, whole run in order', () => {
   const j = plan('Dum Dum', 'Park Street')[0].rides[0]; assert(!j.h && j.dep >= 570); });
 test('government buses only: no private bus is offered', () => { const p = q => Router.find(I, q)[0]; let n = 0; for (const [a, b] of [['Behala', 'Howrah'], ['Garia', 'Sector V'], ['Barasat', 'Esplanade']]) for (const j of Router.plan(G, p(a), p(b), 600, 1, 'bng').all) for (const l of j.rides) { n++; assert(G.R[l.r].gov, G.R[l.r].n); } assert(n >= 3); });
 test('arrive by: if leaving now gets you there in time, it is offered', () => { const p = q => Router.find(I, q)[0]; let n = 0; for (const [a, b] of [['Garia', 'Sector V'], ['Sonarpur', 'Esplanade'], ['Dum Dum', 'Kalighat'], ['Barasat', 'Howrah']]) for (let now = 480; now < 560; now += 7) { const f = Router.plan(G, p(a), p(b), now, 1, 'mrft').all.filter(j => j.end <= 600); if (!f.length) continue; n++; const l = Router.planBy(G, p(a), p(b), 600, 1, 'mrft', now).list; assert(l.length, `${a} > ${b} at ${now}`); for (const j of l) assert(j.leave >= now && j.end <= 600.01); } assert(n > 15); });
+
+test('map labels: every kind has a name, colour, zoom and Bengali word, and every source points to a real kind', () => {
+  const L = new Function(fs.readFileSync(path.join(__dirname, '../docs/labels.js'), 'utf8') + ';return LABELS')(), bn = fs.readFileSync(path.join(__dirname, '../docs/bn.js'), 'utf8');
+  for (const [k, v] of Object.entries(L.kinds)) { assert.equal(v.length, 4, k); assert.match(v[1], /^#[0-9a-f]{6}$/); assert(v[2] > 0); assert(bn.includes('"' + v[0] + '":') || bn.includes("'" + v[0] + "':"), 'Bengali for ' + v[0]); }
+  for (const k of Object.values(L.own)) assert(L.kinds[k], k); for (const f of L.famous) { assert(L.kinds[f[3]], f[0]); assert(f[1] > 22.4 && f[1] < 22.7 && f[2] > 88.2 && f[2] < 88.6, f[0]); }
+  assert.equal(L.osm('hospital', 'hospital'), 'hospital'); assert.equal(L.osm('atm', 'atm'), undefined); });

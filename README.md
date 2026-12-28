@@ -41,6 +41,10 @@ The roads a bus ride follows come from the FOSSGIS routing service (OpenStreetMa
 
 Tested on 45 stops with known positions: a stop placed halfway between its neighbours is typically 0.55 km out, and one in five is more than 1 km out. Placing it on the road between them instead is no better in practice (0.52 km), so that is not done. A person at the stop is the fix: "I am at this stop now" in the app.
 
+## Names on the map
+
+`docs/labels.js` holds the famous places, the kinds with their icons and colours, and how other sources map to them. Names come from that list, from `docs/places.json` (offline too) and, when zoomed in, from OpenStreetMap points in the street map. Stations always win the space.
+
 ## Not used
 
 No Kolkata bus operator publishes timings or stop positions as open data. The Kolkata bus feed in reclaimchennai/India_GTFS comes from the Chalo app and states no licence, so nothing from it is included here.
