@@ -21,7 +21,7 @@ test('Bengali: every text the app asks for is translated', () => { const src = f
 test('Bengali: typed names reach the right stop', () => { for (const [q, n] of [['মধ্যমগ্রাম', /Madhyamgram/], ['বাগুইআটি', /Bagui/], ['পাটুলি', /Patuli/], ['সোনারপুর', /Sonarpur/]]) assert(Router.find(I, BN.latin(q)).slice(0, 3).some(x => n.test(x.n)), q + ' ' + BN.latin(q)); });
 test('Bengali: metro stations all have names', () => { const miss = G.S.filter(s => s.m === 'm' && !BN.names[s.k]).map(s => s.n); assert.deepEqual(miss, []); });
 
-test('the page and the offline copy carry the same version', () => { const d = f => fs.readFileSync(path.join(__dirname, '../docs', f), 'utf8'), v = d('sw.js').match(/jabo-v(\d+)/)[1], h = [...d('index.html').matchAll(/\.js\?v=(\d+)/g)].map(m => m[1]); assert.equal(h.length, 5); assert(h.every(x => x === v), h.join()); });
+test('the page and the offline copy carry the same version', () => { const d = f => fs.readFileSync(path.join(__dirname, '../docs', f), 'utf8'), v = d('sw.js').match(/jabo-v(\d+)/)[1], h = [...d('index.html').matchAll(/\.js\?v=(\d+)/g)].map(m => m[1]); assert.equal(h.length, 6); assert(h.every(x => x === v), h.join()); });
 
 test('no bus hop jumps between two places that share a name', () => { const far = []; for (const p of G.P) if ('bn'.includes(p.m)) for (let i = 1; i < p.q.length; i++) if (/Ramnagar/.test(G.S[p.q[i]].n + G.S[p.q[i - 1]].n) && G.D(G.S[p.q[i]].p, G.S[p.q[i - 1]].p) > 60) far.push(G.R[p.r].n); assert.deepEqual(far, []); });
 

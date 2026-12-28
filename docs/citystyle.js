@@ -23,7 +23,6 @@ const cityStyle = dark => {
       road('street', ['secondary', 'tertiary'], P.main, z(11, 1.2, 14, 6, 18, 60), 11),
       road('avenue', ['motorway', 'trunk', 'primary'], P.main, z(9, 1.2, 12, 4, 14, 10, 18, 84), 9),
       { id: 'b3d', type: 'fill-extrusion', ...src, 'source-layer': 'building', minzoom: 13, filter: ['!=', ['get', 'hide_3d'], true], paint: { 'fill-extrusion-color': ['interpolate', ['linear'], h, 5, P.b[0], 25, P.b[1], 90, P.b[2]], 'fill-extrusion-height': grow(h), 'fill-extrusion-base': grow(b0), 'fill-extrusion-opacity': 1, 'fill-extrusion-vertical-gradient': true } },
-      { id: 'street_name', type: 'symbol', ...src, 'source-layer': 'transportation_name', minzoom: 16.4, filter: cls('motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor'), layout: { ...words, 'symbol-placement': 'line', 'text-size': 23 }, paint: { 'text-color': P.name, 'text-halo-color': P.halo, 'text-halo-width': 3 } },
-      { id: 'poi_name', type: 'symbol', ...src, 'source-layer': 'poi', minzoom: 15.5, layout: { ...words, 'text-size': 23, visibility: 'none' }, paint: { 'text-color': P.name, 'text-halo-color': P.halo, 'text-halo-width': 3 } } // shown only while placing stops
+      { id: 'street_name', type: 'symbol', ...src, 'source-layer': 'transportation_name', minzoom: 16.4, filter: cls('motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor'), layout: { ...words, 'symbol-placement': 'line', 'text-size': 23 }, paint: { 'text-color': P.name, 'text-halo-color': P.halo, 'text-halo-width': 3 } }
     ] };
 };
