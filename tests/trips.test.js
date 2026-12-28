@@ -20,3 +20,5 @@ test('Bengali: every translated label keeps its placeholders', () => { for (cons
 test('Bengali: every text the app asks for is translated', () => { const src = fs.readFileSync(path.join(__dirname, '../docs/app.js'), 'utf8'); for (const m of src.matchAll(/\bT\('((?:[^'\\]|\\.)*)'/g)) if (m[1]) assert(BN.ui[m[1]], m[1]); });
 test('Bengali: typed names reach the right stop', () => { for (const [q, n] of [['মধ্যমগ্রাম', /Madhyamgram/], ['বাগুইআটি', /Bagui/], ['পাটুলি', /Patuli/], ['সোনারপুর', /Sonarpur/]]) assert(Router.find(I, BN.latin(q)).slice(0, 3).some(x => n.test(x.n)), q + ' ' + BN.latin(q)); });
 test('Bengali: metro stations all have names', () => { const miss = G.S.filter(s => s.m === 'm' && !BN.names[s.k]).map(s => s.n); assert.deepEqual(miss, []); });
+
+test('the page and the offline copy carry the same version', () => { const d = f => fs.readFileSync(path.join(__dirname, '../docs', f), 'utf8'), v = d('sw.js').match(/jabo-v(\d+)/)[1], h = [...d('index.html').matchAll(/\.js\?v=(\d+)/g)].map(m => m[1]); assert.deepEqual(h, [v, v, v]); });

@@ -28,7 +28,7 @@ node --test
 - `data/stop_fixes.csv`: hand-checked stop positions, applied by the build
 - `scripts/build_data.py`: rebuilds those two files from the source dataset
 
-When you change a file in `docs`, raise the version name at the top of `docs/sw.js`.
+When you change a file in `docs`, raise the version number in both `docs/sw.js` (`jabo-v5`) and the script tags in `docs/index.html` (`?v=5`). A test checks that they agree.
 
 ## How far to trust it
 
