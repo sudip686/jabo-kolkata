@@ -56,7 +56,7 @@
     let goal = Infinity;
     for (let k = 1; k <= K; k++) {
       const pq = new Map(), nt = new Map(), pr = new Map(); par.push(pr);
-      for (const s of marked) for (const [pi, j] of S[s].at) if (o.modes.includes(P[pi].m)) { const v = pq.get(pi); if (v === undefined || j < v) pq.set(pi, j); }
+      for (const s of marked) for (const [pi, j] of S[s].at) if (o.modes.includes(P[pi].m) && !(o.gov && 'bn'.includes(P[pi].m) && !G.R[P[pi].r].gov)) { const v = pq.get(pi); if (v === undefined || j < v) pq.set(pi, j); }
       for (const [pi, j0] of pq) {
         const p = P[pi]; let cur = null, bi = 0;
         for (let i = j0; i < p.q.length; i++) {
@@ -110,7 +110,7 @@
   // Temporary timetable changes (docs/service.json): shorter hours are clipped onto the normal ones.
   function changes(G, notices, today) {
     const on = notices.filter(n => n.start <= today && (!n.end || today <= n.end)), mn = t => +t.slice(0, 2) * 60 + +t.slice(3);
-    for (const n of on) if (n.hours) for (const p of G.P) { const h = p.w && G.R[p.r].n === n.line && n.hours[G.S[p.q[0]].n]; if (!h) continue; p.w = p.w.map(w => [w[0], Math.max(w[1], mn(h[0])), Math.min(w[2], mn(h[1])), w[3], w[4]]).filter(w => w[1] <= w[2]); }
+    for (const n of on) if (n.hours) for (const p of G.P) { const h = G.R[p.r].n === n.line && n.hours[G.S[p.q[0]].n]; if (!h) continue; if (p.t) { p.t = p.t.filter(t => t[0] >= mn(h[0]) && t[0] <= mn(h[1])); continue; } p.w = p.w.map(w => [w[0], Math.max(w[1], mn(h[0])), Math.min(w[2], mn(h[1])), w[3], w[4]]).filter(w => w[1] <= w[2]); }
     return on;
   }
 
@@ -140,7 +140,7 @@
   const ride = (G, l, pi, bi, ai, dep, arr, x) => ({ ...l, pi, bi, ai, r: G.P[pi].r, dep, arr, no: x.no, h: x.h });
   function trains(G, l, day) { // all timetabled departures of this ride that day, in order
     const o = []; for (const [pi, i, e] of same(G, l)) if (G.P[pi].t) for (const tr of G.P[pi].t) if (tr[1] >> day & 1) { const c = G.P[pi].c[tr[2]]; o.push(ride(G, l, pi, i, e, tr[0] + c[i], tr[0] + c[e], { no: tr[3] })); }
-    return o.sort((a, b) => a.dep - b.dep).filter((x, i, v) => !i || x.no !== v[i - 1].no);
+    return o.sort((a, b) => a.dep - b.dep).filter((x, i, v) => !i || x.dep !== v[i - 1].dep || x.no !== v[i - 1].no);
   }
   function onward(G, l, t, day) { // soonest arrival when at the stop from t
     let o = null; for (const [pi, i, e] of same(G, l)) { const b = board(G.P[pi], i, t, day); if (b && (!o || b.base + b.c[e] < o.arr)) o = ride(G, l, pi, i, e, b.dep, b.base + b.c[e], b); } return o;
@@ -170,7 +170,7 @@
   const shape = (G, j) => j.rides.map(l => l.m === 'b' || l.m === 'n' ? 'b' + G.P[l.pi].q[l.bi] + '-' + G.P[l.pi].q[l.ai] : l.r).join('|');
   function sweep(G, from, to, t0, day, modes, each) {
     const has = m => [...m].filter(x => modes.includes(x)).join(''), V = [[modes], [has('mrft')], [has('bn')], [has('mbn')], [has('mr')], [has('m')], [has('rbn')], [has('mra')], [modes, .45]];
-    for (const [m, walk] of V) if (m) for (const j of search(G, from, to, t0, day, { modes: m, walk })) each(j);
+    for (const [m, walk] of V) if (m) for (const j of search(G, from, to, t0, day, { modes: m, walk, gov: modes.includes('g') })) each(j);
   }
   function plan(G, from, to, t0, day, modes) {
     const seen = new Map(); sweep(G, from, to, t0, day, modes, j => { const k = shape(G, j); j.cost = cost(j, t0); if (!seen.has(k) || seen.get(k).cost > j.cost) seen.set(k, j); });

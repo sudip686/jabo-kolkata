@@ -176,6 +176,13 @@ for t in GT:
   else:
     w=[[mask(t['service_id']),round(sec(f['start_time'])),math.floor(sec(f['end_time'])-.9),round(int(f['headway_secs'])/60,1),0] for f in FR[t['trip_id']]]
     pats.append([rid[t['route_id']],q,c,w])
+# ---- metro: real departures where we have them (data/metro_trains.json), in place of "every n minutes"
+MT=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../data/metro_trains.json'),encoding='utf-8'))['trains'];done={}
+for t in MT:
+  hit=[p for p in pats if routes[p[0]][0]==t['line'] and stops[p[1][0]][0]==t['from'] and stops[p[1][-1]][0]==t['to']];assert hit,t['line']+' '+t['from']
+  k=(t['line'],t['from']);n=done.setdefault(k,[hit[0][0],hit[0][1],[[round(v) for v in hit[0][2]]],0,[]]);n[4]+=[[d,t['days'],0,''] for d in t['dep']]
+pats=[p for p in pats if not(routes[p[0]][2]=='m' and (routes[p[0]][0],stops[p[1][0]][0]) in done)]
+for n in done.values():n[4].sort();pats.append(n)
 for (r,q),p in railp.items():pats.append([r,list(q),sorted(p['c'],key=lambda x:0) and p['c'],0,sorted(p['t'])])
 print('gtfs trips skipped',miss)
 # ---- shapes

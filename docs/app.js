@@ -57,13 +57,13 @@ $('sug').addEventListener('pointerdown', ev => { const l = ev.target.closest('li
 $('swap').onclick = () => { const f = pick.from, t = pick.to; pick = { from: t, to: f }; const v = $('from').value; $('from').value = $('to').value; $('to').value = v; go(); };
 for (const f of ['trip', 'findf']) $(f).addEventListener('submit', e => e.preventDefault());
 
-$('modes').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.m, on = modes.includes(k); if (on && modes.length === 1) return; modes = on ? modes.replace(k, '') : modes + k; b.setAttribute('aria-pressed', !on); store.set('modes', modes); go(); };
+$('modes').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.m, on = modes.includes(k); if (on && k !== 'g' && modes.replace('g', '').length === 1) return; modes = on ? modes.replace(k, '') : modes + k; b.setAttribute('aria-pressed', !on); store.set('modes', modes); go(); };
 // Puts every fixed label into the chosen language, then redraws what is open.
 function speak(l, quiet) {
   lang = l; document.documentElement.lang = l; $('lang').textContent = l === 'bn' ? 'English' : 'বাংলা'; $('lang').lang = l === 'bn' ? 'en' : 'bn';
   for (const e of document.querySelectorAll('[data-t]')) { e.dataset.en ??= e.innerHTML; const k = e.dataset.t || e.dataset.en; e.innerHTML = l === 'bn' ? BN.ui[k] || e.dataset.en : e.dataset.en; }
   for (const e of document.querySelectorAll('input[placeholder]')) { e.dataset.en ??= e.placeholder; e.placeholder = T(e.dataset.en); }
-  $('modes').innerHTML = Object.entries(NAME).map(([k, v]) => `<button type="button" data-m="${k}" aria-pressed="${modes.includes(k)}">${ic(k)}${T(v)}</button>`).join('');
+  $('modes').innerHTML = Object.entries(NAME).map(([k, v]) => `<button type="button" data-m="${k}" aria-pressed="${modes.includes(k)}">${ic(k)}${T(v)}</button>`).join('') + `<button type="button" data-m="g" aria-pressed="${modes.includes('g')}">${T('Government buses only')}</button>`;
   const d = $('day').value; $('day').innerHTML = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((d, i) => `<option value="${i}">${T(d)}</option>`).join(''); $('day').value = d || 0;
   if (quiet) return; store.set('lang', l); $('pop').hidden = true; ride = null; for (const id of ['from', 'to']) if (pick[id]) $(id).value = nm(pick[id].n);
   if (!$('gps').hidden) askGPS(true); if (guide) follow(); recents(); count(); dirty = true; if (res) draw(); else if (focusRoute !== null) showRoute(focusRoute); else if (near) me && showNear(); else if ($('findf').hidden === false) here && here.stops ? showStop(here) : $('tabF').onclick();
@@ -87,7 +87,8 @@ function showNear() {
     return `<button class="nr" data-s="${x.stops[0]}"><span class="top"><b>${esc(nm(x.n))}</b><span class="when">${T('walk {n} min', { n: num(Math.max(1, Math.round(X.walkMin(d)))) })}${x.ap > 1 ? ' · ' + T('approximate position') : ''}</span></span>${N.map(([b, p]) => `<span class="nx"><i class="plate" style="font-style:normal;--c:${color({ m: p.m, r: p.r })}">${esc(lab(G.R[p.r]))}</i> ${esc(sname(p.q.at(-1)))} <time>${b.h ? T('every {n} min', { n: num(Math.round(b.h)) }) : hm(b.dep)}</time></span>`).join('')}${R.length ? `<span>${R.slice(0, 9).map(r => `<i class="plate" style="font-style:normal;--c:var(--${r.m})">${esc(r.m === 'a' ? T('Auto') : r.n)}</i>`).join('')}${R.length > 9 ? `<i class="plate alt" style="font-style:normal">${T('+{n} more', { n: num(R.length - 9) })}</i>` : ''}</span>` : ''}</button>`; }).join('');
   view.gx = me.p[0]; view.gy = me.p[1]; view.gs = 300; ride = null; anim();
 }
-$('tabT').onclick = () => { tab(false); focusRoute = null; go(); }; $('tabF').onclick = () => { tab(true); $('out').innerHTML = `<p class="note">${T('Type a bus number to see its stops, or a stop to see what passes there.')}</p>${fixPanel()}`; $('q').focus(); };
+$('tabT').onclick = () => { tab(false); focusRoute = null; go(); }; $('tabF').onclick = () => { tab(true); $('out').innerHTML = `<p class="note">${T('Type a bus number to see its stops, or a stop to see what passes there.')}</p>${govList()}${fixPanel()}`; $('q').focus(); };
+function govList() { const l = G.R.map((r, i) => [r, i]).filter(([r]) => r.gov).sort((a, b) => b[0].ok - a[0].ok || a[0].n.localeCompare(b[0].n, 'en', { numeric: true })); return `<details class="sec gov"><summary><h2>${T('Government buses')}</h2></summary><p>${T('{n} routes run by the state. The ones marked ✓ are on the official WBTC list.', { n: num(l.length) })}</p><ul class="sts">${l.map(([r, i]) => `<li><button data-r="${i}"><b>${esc(r.n)}</b>${r.ok ? ' ✓' : ''} <small>${esc(r.l)}</small></button></li>`).join('')}</ul></details>`; }
 
 const ME = 'My location';
 // ---------- trips
@@ -143,7 +144,7 @@ function draw() {
   if (res.foot) o.push(`<p class="note">${T('<b>Walk it: about {d}.</b>', { d: dur(res.foot) })}</p>`);
   if (res.next) o.push(`<p class="note">${T('<b>Nothing more tonight that we know of.</b> These are the first options tomorrow morning.')}</p>`);
   if (res.miss) o.push(`<p class="note">${T('<b>Too late to be there by {t}.</b> This is the soonest you can get there.', { t: hm(res.miss) })}</p>`);
-  if (!L.length) o.push(`<p class="note">${T('<b>Nothing found for this time.</b> ')}${T(modes.length < 7 ? 'Some transport types are switched off. Turn them on under Choose transport.' : 'Services may have stopped for the night. Try “Leave at” with a daytime time.')}</p>`);
+  if (!L.length) o.push(`<p class="note">${T('<b>Nothing found for this time.</b> ')}${T(modes.includes('g') || modes.length < 7 ? 'Some transport types are switched off. Turn them on under Choose transport.' : 'Services may have stopped for the night. Try “Leave at” with a daytime time.')}</p>`);
   L.forEach((j, i) => {
     const f = j.fare, tot = j.end - j.leave;
     o.push(`<article class="opt${i === open ? ' on' : ''}"><button data-o="${i}" aria-expanded="${i === open}"><div class="top"><span class="dur">${range(j)}</span><span class="fare">${f.sum ? T('about ₹{n}', { n: num(f.sum) }) : ''}${f.auto ? T(f.sum ? ' + auto' : 'Auto fare') : ''}</span></div>
@@ -160,21 +161,21 @@ function steps(j) {
   const h = [];
   j.L.forEach((l, i) => {
     if (l.walk) { h.push(`<li class="w">${T('<b>Walk {d}</b> to {x}', { d: dur(l.walk), x: esc(l.to < 0 ? nm(res.to.n) : 'mr'.includes(G.S[l.to].m) ? T(G.S[l.to].m === 'm' ? '{x} metro' : '{x} station', { x: sname(l.to) }) : sname(l.to)) })}</li>`); return; }
-    const r = G.R[l.r], q = G.P[l.pi].q, a = q[l.bi], b = q[l.ai], est = 'bna'.includes(l.m), al = X.also(G, l), n = l.ai - l.bi, ap = G.S[a].ap > 1;
+    const r = G.R[l.r], q = G.P[l.pi].q, a = q[l.bi], b = q[l.ai], est = 'bna'.includes(l.m), al = X.also(G, l).filter(x => !modes.includes('g') || x.gov), n = l.ai - l.bi, ap = G.S[a].ap > 1;
     const plate = l.m === 'r' ? `<span class="plate" style="--c:${color(l)}">${ic('r')}${T('Train {n}', { n: esc(l.no) })}</span>` : `<button class="plate" data-r="${l.r}" style="--c:${color(l)}">${ic(l.m)}${esc(l.m === 'a' || l.m === 'f' || l.m === 't' ? T(NAME[l.m]) + ': ' + r.l : T(r.n))}</button>`;
-    const freq = l.m === 'r' ? '' : l.m === 'm' || l.m === 'f' || l.m === 't' ? T('Every {n} min or so. ', { n: num(Math.round(l.h)) }) : T('No published times. ');
+    const freq = l.m === 'r' ? '' : l.m === 'm' || l.m === 'f' || l.m === 't' ? l.h ? T('Every {n} min or so. ', { n: num(Math.round(l.h)) }) : '' : T('No published times. ');
     h.push(`<li style="--c:${color(l)}"><time>${est ? '~' : ''}${hm(l.dep)}</time><b>${esc(sname(a))}</b><div>${plate}${al.slice(0, 7).map(x => `<button class="plate alt" data-r="${G.R.indexOf(x)}">${esc(x.n)}</button>`).join('')}${al.length > 7 ? `<span class="plate alt">${T('+{n} more', { n: num(al.length - 7) })}</span>` : ''}</div>
-<p>${al.length ? T('Any of these will do. ') : ''}${freq}${T(n > 1 ? 'Towards {x}, {n} stops, {d}.' : 'Towards {x}, {n} stop, {d}.', { x: esc(sname(q[q.length - 1])), n: num(n), d: dur(l.arr - l.dep) })}</p>${more(l, i)}${lastNote(l)}${ap ? `<p class="warn">${T(G.S[a].near ? 'Stop position is approximate, shown near {x}. Ask locally for the exact spot.' : 'Stop position is approximate. Ask locally for the exact spot.', { x: esc(nm(G.S[a].near)) })}</p>` : ''}${'bn'.includes(l.m) && !r.ok ? `<p>${T('Route from a community list, not confirmed by WBTC.')}</p>` : ''}${women(l, al)}${told.has(r.n) ? '' : notice(r)}</li>`);
+<p>${al.length ? T('Any of these will do. ') : ''}${freq}${T(n > 1 ? 'Towards {x}, {n} stops, {d}.' : 'Towards {x}, {n} stop, {d}.', { x: esc(sname(q[q.length - 1])), n: num(n), d: dur(l.arr - l.dep) })}</p>${more(l, i)}${lastNote(l)}${ap ? `<p class="warn">${T(G.S[a].near ? 'Stop position is approximate, shown near {x}. Ask locally for the exact spot.' : 'Stop position is approximate. Ask locally for the exact spot.', { x: esc(nm(G.S[a].near)) })}</p>` : ''}${via(l.pi, l.bi, l.ai)}${'bn'.includes(l.m) ? `<p>${T(r.ok ? 'Listed by WBTC.' : 'Route from a community list, not confirmed by WBTC.')}</p>` : ''}${women(l, al)}${told.has(r.n) ? '' : notice(r)}</li>`);
     const nx = j.L[i + 1]; if (nx && nx.walk) h.push(`<li style="--c:${color(l)}"><time>${est ? '~' : ''}${hm(l.arr)}</time>${T('<b>Get off at {x}</b>', { x: esc(sname(b)) })}</li>`);
   });
   h.push(`<li><time>~${hm(j.end)}</time><b>${esc(nm(res.to.n))}</b></li>`); return `${HOSTED && !res.next ? `<div class="act pad st"><button class="go" data-x="start">${T('Start trip')}<small id="cd" data-t="${j.leave}"></small></button><button class="alt see" data-x="tour">${T('Watch in 3D')}</button></div>` : ''}<ol class="steps">${h.join('')}</ol>${HOSTED ? `<p class="note"><a href="${esc(report(j))}" target="_blank" rel="noopener">${T('Report a mistake in this trip')}</a></p>` : ''}`;
 }
 // The trains after the one shown, to switch to with a tap.
 function more(l, i) {
-  if (l.m !== 'r') return ''; const v = X.trains(G, l, res.day), k = v.findIndex(x => x.no === l.no), now = res.live ? ist().t : -1, near = v.slice(Math.max(0, k - 1), k + 4).filter(x => x.no !== l.no && x.dep > now); if (!near.length) return '';
-  return `<p class="also">${T('Other trains:')} ${near.map(x => `<button class="plate alt" data-leg="${i}" data-no="${esc(x.no)}" aria-label="${T('Train at {t}', { t: hm(x.dep) })}">${hm(x.dep)}</button>`).join('')}</p>`;
+  if (!'mr'.includes(l.m) || l.h) return ''; const v = X.trains(G, l, res.day), k = v.findIndex(x => x.no === l.no && x.dep === l.dep), now = res.live ? ist().t : -1, near = v.slice(Math.max(0, k - 1), k + 4).filter(x => x.dep !== l.dep && x.dep > now); if (!near.length) return '';
+  return `<p class="also">${T('Other trains:')} ${near.map(x => `<button class="plate alt" data-leg="${i}" data-dep="${x.dep}" aria-label="${T('Train at {t}', { t: hm(x.dep) })}">${hm(x.dep)}</button>`).join('')}</p>`;
 }
-function swapTrain(k, no) { const L = res.show, j = L[open], l = X.trains(G, j.L[k], res.day).find(x => x.no === no), n = l && X.retime(G, j, k, l, res.day); if (!n || (res.live && n.leave < ist().t - 1)) return say('That train does not fit with the rest of this trip.'); for (const a of [res.list, res.all]) { const i = a ? a.indexOf(j) : -1; if (i >= 0) a[i] = n; } draw(); open = Math.max(0, res.show.indexOf(n)); draw(); dirty = true; }
+function swapTrain(k, dep) { const L = res.show, j = L[open], l = X.trains(G, j.L[k], res.day).find(x => x.dep === dep), n = l && X.retime(G, j, k, l, res.day); if (!n || (res.live && n.leave < ist().t - 1)) return say('That train does not fit with the rest of this trip.'); for (const a of [res.list, res.all]) { const i = a ? a.indexOf(j) : -1; if (i >= 0) a[i] = n; } draw(); open = Math.max(0, res.show.indexOf(n)); draw(); dirty = true; }
 // "Leave in 6 min", kept up to date while the trip is on screen
 function tick() {
   const c = $('cd'); if (!c || !res || !res.live) return; const d = +c.dataset.t - ist().t;
@@ -209,7 +210,7 @@ function report(j) { // opens a prefilled GitHub issue; a phone's exact position
   return `${REPO}/issues/new?title=${encodeURIComponent('Wrong trip: ' + t)}&body=${encodeURIComponent(b)}`;
 }
 $('out').onclick = e => {
-  const tr = e.target.closest('[data-leg]'); if (tr) return swapTrain(+tr.dataset.leg, tr.dataset.no);
+  const tr = e.target.closest('[data-leg]'); if (tr) return swapTrain(+tr.dataset.leg, +tr.dataset.dep);
   const so = e.target.closest('[data-sort]'); if (so) { sort = so.dataset.sort; open = 0; draw(); fit(); return; }
   const r = e.target.closest('[data-r]'), o = e.target.closest('[data-o]'), s = e.target.closest('[data-s]'), a = e.target.closest('[data-end]');
   if (r) showRoute(+r.dataset.r); else if (o) { const i = +o.dataset.o; open = open === i ? -1 : i; draw(); if (open >= 0) fit(); }
@@ -219,7 +220,7 @@ let here = null; const ends = () => `<div class="act"><button data-end="from">${
 
 function showRoute(i) {
   const r = G.R[i], ps = G.P.filter(p => p.r === i); focusRoute = i; res = null; tab(true); $('q').value = r.m === 'r' ? '' : r.n; const p = ps[0], q = p.q, end = q.length - 1;
-  $('out').innerHTML = `<div class="sec"><h2>${esc(r.m === 'b' || r.m === 'n' ? T(NAME[r.m]) + ' ' + r.n : T(r.n))}</h2><p>${T('{a} to {b}', { a: esc(sname(q[0])), b: esc(sname(q[end])) })}${lang === 'bn' ? '।' : '.'} ${'bn'.includes(r.m) ? T(r.ok ? 'Listed by WBTC.' : 'Route from a community list, not confirmed by WBTC.') + ' ' + T('No published times. ') : ''}</p><ul class="sts">${q.map(s => `<li><button data-s="${s}">${esc(sname(s))}${G.S[s].ap > 1 ? ` <small>${T('approximate position')}</small>` : ''}</button></li>`).join('')}</ul></div>`;
+  $('out').innerHTML = `<div class="sec"><h2>${esc(r.m === 'b' || r.m === 'n' ? T(NAME[r.m]) + ' ' + r.n : T(r.n))}</h2><p>${T('{a} to {b}', { a: esc(sname(q[0])), b: esc(sname(q[end])) })}${lang === 'bn' ? '।' : '.'} ${'bn'.includes(r.m) ? T(r.ok ? 'Listed by WBTC.' : 'Route from a community list, not confirmed by WBTC.') + ' ' + T('No published times. ') : ''}${r.gov ? ' ' + T('Government-run bus.') : ''}</p>${via(G.P.findIndex(p => p.r === i), 0, end)}<ul class="sts">${q.map(s => `<li><button data-s="${s}">${esc(sname(s))}${G.S[s].ap > 1 ? ` <small>${T('approximate position')}</small>` : ''}</button></li>`).join('')}</ul></div>`;
   fitPts(q.filter(s => G.S[s].ap < 3).map(s => G.S[s].p)); $('side').scrollTop = 0;
 }
 function showStop(x) {
@@ -254,27 +255,33 @@ const legPts = l => { const rd = roadPts(l.pi, l.bi, l.ai); if (rd) return rd; c
 
 // ---------- real roads for the bus or auto being looked at, from the free FOSSGIS routing server.
 // Its rules: at most one request a second, no bulk use, credit on the map. So only what is on screen is asked for, and answers are kept.
-const roads = new Map(Object.entries(store.get('roads', {}))), asking = new Set(); let roadQ = Promise.resolve(), roadShown = false;
+const roads = new Map(Object.entries(store.get('roads2', {}))), asking = new Set(); let roadQ = Promise.resolve(), roadShown = false;
 function decode(s) { const o = []; let i = 0, a = 0, b = 0; const n = () => { let r = 0, h = 0, c; do { c = s.charCodeAt(i++) - 63; r |= (c & 31) << h; h += 5; } while (c > 31); return r & 1 ? ~(r >> 1) : r >> 1; }; while (i < s.length) { a += n(); b += n(); o.push([a / 1e5, b / 1e5]); } return o; }
 function thin(p, e) { if (p.length < 3) return p; const [a, b] = [p[0], p.at(-1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-9; let m = 0, k = 0; for (let i = 1; i < p.length - 1; i++) { const d = L < 1e-6 ? Math.hypot(p[i][0] - a[0], p[i][1] - a[1]) : Math.abs((b[0] - a[0]) * (a[1] - p[i][1]) - (a[0] - p[i][0]) * (b[1] - a[1])) / L; if (d > m) { m = d; k = i; } } return m < e ? [a, b] : [...thin(p.slice(0, k + 1), e).slice(0, -1), ...thin(p.slice(k), e)]; }
 function roadPts(pi, bi, ai) {
   const p = G.P[pi]; if (!HOSTED || !'bna'.includes(p.m)) return null;
   const q = p.q.slice(bi, ai + 1), v = q.filter((s, i) => G.S[s].ap < 2 && s !== q[i - 1]); if (v.length < 2) return null;
   const key = v.map(s => G.S[s].la + ',' + G.S[s].lo).join(';'), hit = roads.get(key);
-  if (hit) { const o = hit.map(c => X.xy(...c)); if (q[0] !== v[0]) o.unshift(G.S[q[0]].p); if (q.at(-1) !== v.at(-1)) o.push(G.S[q.at(-1)].p); roadShown = true; return o; }
+  if (hit) { const o = hit.p.map(c => X.xy(...c)); if (q[0] !== v[0]) o.unshift(G.S[q[0]].p); if (q.at(-1) !== v.at(-1)) o.push(G.S[q.at(-1)].p); roadShown = true; return o; }
   if (!asking.has(key)) { asking.add(key); roadQ = roadQ.then(() => askRoad(key, v)).then(() => new Promise(r => setTimeout(r, 1200))); }
   return null;
 }
+// Names of the roads a bus ride follows, from the same answer as the road line. The bus company does not publish them, so they are "likely".
+const roadKey = (pi, bi, ai) => { const q = G.P[pi].q.slice(bi, ai + 1), v = q.filter((s, i) => G.S[s].ap < 2 && s !== q[i - 1]); return HOSTED && 'bna'.includes(G.P[pi].m) && v.length > 1 ? v.map(s => G.S[s].la + ',' + G.S[s].lo).join(';') : ''; };
+const viaText = (key, on) => { const r = roads.get(key); return r ? (on && r.w ? T('The stop is on {x}. ', { x: `<b>${esc(r.w)}</b>` }) : '') + (r.v.length ? T('Likely roads: {x}.', { x: esc(r.v.join(', ')) }) : '') : ''; };
+const via = (pi, bi, ai) => { const k = roadKey(pi, bi, ai), on = k && G.S[G.P[pi].q[bi]].ap === 0 ? 1 : ''; return k ? `<p data-road="${k}" data-on="${on}">${viaText(k, on)}</p>` : ''; };
 async function askRoad(key, v) {
   if (!wanted(key)) { asking.delete(key); return; } // the person has moved on
   try {
-    const r = await fetch('https://routing.openstreetmap.de/routed-car/route/v1/driving/' + v.map(s => G.S[s].lo + ',' + G.S[s].la).join(';') + '?overview=full&geometries=polyline&continue_straight=false', { signal: AbortSignal.timeout(12000) }), j = (await r.json()).routes[0];
+    const r = await fetch('https://routing.openstreetmap.de/routed-car/route/v1/driving/' + v.map(s => G.S[s].lo + ',' + G.S[s].la).join(';') + '?overview=full&geometries=polyline&steps=true&continue_straight=false', { signal: AbortSignal.timeout(12000) }), J = await r.json(), j = J.routes[0];
     const pts = decode(j.geometry), cut = [], o = []; let d = 0, k = 0, goal = 0, at = 0;
     for (const l of j.legs) { goal += l.distance / 1000; const s = k; while (k < pts.length - 1 && d < goal - .004) { d += G.D(X.xy(...pts[k]), X.xy(...pts[k + 1])); k++; } cut.push(pts.slice(s, k + 1)); }
     // A car sent the long way round a one-way street is not what the bus does: keep those hops straight.
     j.legs.forEach((l, i) => { const a = G.S[v[i]], b = G.S[v[i + 1]], s = G.D(a.p, b.p), km = l.distance / 1000; o.push(...(km > s * 2.6 && km > s + .7 ? [[a.la, a.lo], [b.la, b.lo]] : cut[i])); });
     const c = []; for (const p of o) { const n = c.length, e = (x, y) => x[0] === y[0] && x[1] === y[1]; if (n && e(c[n - 1], p)) continue; if (n > 1 && e(c[n - 2], p)) { c.pop(); continue; } c.push(p); } // drop out-and-back spurs
-    roads.set(key, thin(c, .00007).map(p => [+p[0].toFixed(5), +p[1].toFixed(5)])); if (roads.size > 40) roads.delete(roads.keys().next().value); store.set('roads', Object.fromEntries(roads)); dirty = true;
+    const via = []; for (const l of j.legs) for (const s of l.steps) if (s.name) { const n = X.skel(s.name).slice(0, 6) + s.name.split(' ').pop(), /* one road, two spellings */ e = via.find(x => x[2] === n); e ? e[1] += s.distance : via.push([s.name, s.distance, n]); }
+    const w = J.waypoints[0], long = [...via].sort((a, b) => b[1] - a[1]).filter(x => x[1] > 350).slice(0, 6);
+    roads.set(key, { p: thin(c, .00007).map(p => [+p[0].toFixed(5), +p[1].toFixed(5)]), v: via.filter(x => long.includes(x)).map(x => x[0]), w: w && w.name && w.distance < 40 && G.S[v[0]].ap === 0 ? w.name : '' }); if (roads.size > 40) roads.delete(roads.keys().next().value); store.set('roads2', Object.fromEntries(roads)); dirty = true; document.querySelectorAll('[data-road]').forEach(e => { if (e.dataset.road === key) e.innerHTML = viaText(key, e.dataset.on); });
   } catch { /* no network or a busy server: straight lines stay */ }
 }
 function wanted(key) { const has = (pi, a, b) => { const q = G.P[pi].q.slice(a, b + 1); return key === q.filter((s, i) => G.S[s].ap < 2 && s !== q[i - 1]).map(s => G.S[s].la + ',' + G.S[s].lo).join(';'); }; if (focusRoute !== null) { const pi = G.P.findIndex(p => p.r === focusRoute); return has(pi, 0, G.P[pi].q.length - 1); } const j = res && (res.show || res.list)[open]; return !!j && j.rides.some(l => has(l.pi, l.bi, l.ai)); }
@@ -284,7 +291,7 @@ function vehicles() { // where each scheduled train, metro, ferry and tram shoul
   const n = ist(), o = []; if (!G) return;
   G.P.forEach((p, pi) => {
     if ('bna'.includes(p.m)) return;
-    if (p.t) for (const tr of p.t) { if (!(tr[1] >> n.day & 1)) continue; const w = where(p, p.c[tr[2]], tr[0], n.t); if (w) o.push({ id: tr[3], pi, m: 'r', at: w[0], i: w[1], g: w[2], L: w[3], base: tr[0], c: p.c[tr[2]], no: tr[3] }); }
+    if (p.t) for (const tr of p.t) { if (!(tr[1] >> n.day & 1)) continue; const w = where(p, p.c[tr[2]], tr[0], n.t); if (w) o.push({ id: tr[3] || pi + '-' + tr[0], pi, m: p.m, at: w[0], i: w[1], g: w[2], L: w[3], base: tr[0], c: p.c[tr[2]], no: tr[3] }); }
     else p.w.forEach((w, wi) => { if (!(w[0] >> n.day & 1)) return; const first = Math.max(0, Math.ceil((n.t - p.c.at(-1) - w[1]) / w[3])); for (let k = first; w[1] + k * w[3] <= Math.min(n.t, w[2]); k++) { const base = w[1] + k * w[3], a = where(p, p.c, base, n.t); if (a) o.push({ id: pi + '-' + wi + '-' + k, pi, m: p.m, at: a[0], i: a[1], g: a[2], L: a[3], base, c: p.c }); } });
   }); veh = o;
 }

@@ -31,7 +31,15 @@ node --test
 
 `python3 tests/phone_check.py` runs the app at phone size in Chrome, including offline (its first lines say how).
 
-When you change a file in `docs`, raise the version number in both `docs/sw.js` (`jabo-v20`) and the script tags in `docs/index.html` (`?v=20`). A test checks that they agree.
+When you change a file in `docs`, raise the version number in both `docs/sw.js` (`jabo-v21`) and the script tags in `docs/index.html` (`?v=21`). A test checks that they agree.
+
+## Road names
+
+The roads a bus ride follows come from the FOSSGIS routing service (OpenStreetMap data), asked for when a trip is opened. They are the likely roads between the stops, not a published route.
+
+## Not used
+
+No Kolkata bus operator publishes timings or stop positions as open data. The Kolkata bus feed in reclaimchennai/India_GTFS comes from the Chalo app and states no licence, so nothing from it is included here.
 
 ## When a timetable changes
 
@@ -47,7 +55,7 @@ When a followed trip includes a bus or auto ride, the app notes how long it took
 
 ## How far to trust it
 
-- Metro: official hours and intervals.
+- Metro: Blue, Green, Purple and Yellow Line trains from the official timetable, one by one (`data/metro_trains.json`). Times at stations in the middle can be a minute or two out. Orange Line: official hours and intervals.
 - Local trains: community copy of the timetable, not checked against the railway's own.
 - Buses: 131 of 605 routes match WBTC's list. The rest are community-made. No timings are published, so bus and auto times are estimates: straight distance between stops, times 1.45 for the road (from a small sample of city routes), at 15 km/h for buses and 18 km/h for autos.
 - Stops: about half the bus stops had no position in the source. Some are matched by hand, read off road crossings on the street map, or set from the post office of the same name (`data/stop_fixes.csv` says which). The rest are placed from their neighbours on each route. 1,128 of 2,455 are marked approximate in the app. Where one name means two far-apart places, such as Ramnagar, the build splits it.

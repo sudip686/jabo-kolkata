@@ -45,3 +45,5 @@ This dataset is compiled from public information published by the people and org
 If you own one of these sources and want the credit changed or your data removed, open an issue.
 
 Fonts: Anek Latin and Anek Bangla, © The Anek Project Authors, SIL Open Font License 1.1 (`docs/fonts/OFL.txt`). Trimmed to the weights and widths used.
+
+Metro departures: [India Metro](https://metro.reclaim.city/) by reclaim.city, GTFS feed `kolkata-india-metro` (version 2026-12-07) from [India_GTFS](https://github.com/reclaimchennai/India_GTFS), ODbL 1.0, built from Metro Railway Kolkata timetables and OpenStreetMap.
