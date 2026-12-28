@@ -1,0 +1,16 @@
+// node --test
+const { test } = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
+require('../docs/router.js');
+const read = f => JSON.parse(fs.readFileSync(path.join(__dirname, '../docs', f)));
+const G = Router.load(read('network.json')), I = Router.index(G, read('places.json')), ALL = 'bnmraft';
+const plan = (a, b, t = 570, day = 0) => Router.plan(G, Router.find(I, a)[0], Router.find(I, b)[0], t, day, ALL).list;
+const uses = (l, re) => l.some(j => re.test(j.rides.map(r => G.R[r.r].m + ':' + G.R[r.r].n).join(' ')));
+
+test('every stop on a route has a position', () => G.S.forEach(s => assert(Number.isFinite(s.la) && Number.isFinite(s.lo))));
+test('spelling variants find the right place', () => { for (const [q, n] of [['shyam bazar', /Shyambazar/], ['rash behari', /Rashbehari/], ['sector 5', /Sector V/], ['airport', /Airport/]]) assert.match(Router.find(I, q)[0].n, n); });
+test('formerly missing stops can be a start', () => { for (const s of ['Moulali', 'Chandni Market', 'Khanna Cinema', 'Tollygunge Phari']) assert(plan(s, 'Howrah').length, s); });
+test('Garia to Sector V offers train plus Green Line', () => assert(uses(plan('Garia', 'Sector V'), /r:.* m:Green Line/)));
+test('Howrah to Airport offers the metro all the way', () => assert(uses(plan('Howrah', 'Airport'), /m:Green Line m:Blue Line m:Yellow Line/)));
+test('Dum Dum to Park Street is one metro ride', () => assert.equal(plan('Dum Dum', 'Park Street')[0].rides.length, 1));
+test('no bus is boarded near midnight', () => plan('Behala', 'Esplanade', 1430).forEach(j => assert(!j.est)));
+test('steps run forward in time', () => { for (const [a, b] of [['Barasat', 'Howrah'], ['Joka', 'Park Street'], ['New Town', 'Kalighat']]) for (const j of plan(a, b)) { let t = 570; for (const r of j.rides) { assert(r.dep >= t - .01 && r.arr > r.dep); t = r.arr; } } });

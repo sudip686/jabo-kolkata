@@ -1,0 +1,250 @@
+{
+const $ = i => document.getElementById(i), X = Router, NAME = { b: 'Bus', n: 'Minibus', m: 'Metro', r: 'Local train', a: 'Auto', f: 'Ferry', t: 'Tram' };
+const LINE = { Blue: '#1f6fe0', Green: '#1c9a4b', Purple: '#8a3fc4', Orange: '#ef7d1a', Yellow: '#d9a800' };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hm = t => { t = Math.round(t); const h = Math.floor(t / 60) % 24; return (h % 12 || 12) + ':' + String(t % 60).padStart(2, '0') + (h < 12 ? ' am' : ' pm'); };
+const span = (a, b) => b < 60 ? `${Math.round(a)}–${b} min` : `${dur(a).replace(' min', '')} – ${dur(b)}`;
+const dur = m => { m = Math.max(1, Math.round(m)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60 ? m % 60 + ' min' : ''); };
+const ist = () => { const d = new Date(Date.now() + 330 * 6e4); return { day: (d.getUTCDay() + 6) % 7, t: d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60 }; };
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('jabo.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('jabo.' + k, JSON.stringify(v)); } catch {} } };
+const rm = matchMedia('(prefers-reduced-motion:reduce)');
+const HOSTED = !/claude/.test(location.hostname), REPO = 'https://github.com/sudip686/jabo-kolkata';
+let G, items = [], pick = { from: null, to: null }, modes = store.get('modes', 'bnmraft'), res = null, open = 0, focusRoute = null;
+const color = l => l.m === 'm' ? (LINE[G.R[l.r].n.split(' ')[0]] || 'var(--m)') : `var(--${l.m})`;
+const lab = r => r.m === 'm' ? r.n : r.m === 'r' ? 'Train' : r.m === 'a' ? 'Auto' : r.m === 'f' ? 'Ferry' : r.m === 't' ? 'Tram' : r.n;
+const sname = i => G.S[i].n;
+
+// ---------- place search
+const kind = x => x.stops ? [...new Set([...x.m].map(c => NAME[c]))].join(', ') + (x.ap > 1 ? ' · approximate position' : '') : [x.t, x.hint].filter(Boolean).join(' · ');
+let sugFor = null, sugs = [], cur = -1;
+function routesLike(q) { const k = q.toLowerCase().replace(/[^a-z0-9]/g, ''); if (!k) return []; const f = r => r.n.toLowerCase().replace(/[^a-z0-9]/g, ''); return G.R.map((r, i) => ({ route: i, r, k: f(r) })).filter(x => 'bnm'.includes(x.r.m) && x.k.startsWith(k)).sort((a, b) => a.k.length - b.k.length).slice(0, 5); }
+function suggest(inp) {
+  if (!G) return; sugFor = inp; const q = inp.value.trim();
+  sugs = q ? [...(inp.id === 'q' ? routesLike(q) : []), ...X.find(items, q, inp.id === 'q' ? 12 : 7).filter(x => inp.id !== 'q' || x.stops)].slice(0, 8) : []; cur = -1;
+  const u = $('sug'); inp.closest('.box').append(u); u.hidden = !sugs.length; inp.setAttribute('aria-expanded', !!sugs.length);
+  u.innerHTML = sugs.map((x, i) => `<li role="option" id="s${i}" data-i="${i}">${x.r ? `<span><b>${esc(x.r.n)}</b></span><small>${esc(NAME[x.r.m] + ' · ' + x.r.l)}</small>` : `<span>${esc(x.n)}</span><small>${esc(kind(x))}</small>`}</li>`).join('');
+}
+function choose(x) {
+  $('sug').hidden = true; const id = sugFor.id; sugFor.setAttribute('aria-expanded', false);
+  if (id === 'q') { sugFor.value = x.r ? x.r.n : x.n; x.r ? showRoute(x.route) : showStop(x); return; }
+  set(id, x); if (id === 'from' && !pick.to) $('to').focus(); else go();
+}
+function set(id, x) { pick[id] = x; $(id).value = x.n; }
+for (const id of ['from', 'to', 'q']) {
+  const e = $(id);
+  e.addEventListener('input', () => { if (id !== 'q') pick[id] = null; suggest(e); });
+  e.addEventListener('focus', () => e.select());
+  e.addEventListener('blur', () => setTimeout(() => { if (sugFor === e) $('sug').hidden = true; }, 180));
+  e.addEventListener('keydown', ev => {
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { if (!sugs.length) return; ev.preventDefault(); cur = (cur + (ev.key === 'ArrowDown' ? 1 : -1) + sugs.length) % sugs.length; [...$('sug').children].forEach((l, i) => l.setAttribute('aria-selected', i === cur)); e.setAttribute('aria-activedescendant', 's' + cur); }
+    else if (ev.key === 'Escape') $('sug').hidden = true;
+    else if (ev.key === 'Enter') { ev.preventDefault(); if (!G) return; const m = id === 'from' && e.value.match(/^(.+?)\s+(?:to|theke|→|>)\s+(.+)$/i); if (m && cur < 0) { const a = X.find(items, m[1], 1)[0], b = X.find(items, m[2], 1)[0]; if (a && b) { set('from', a); set('to', b); $('sug').hidden = true; return go(); } } if (cur < 0) suggest(e); const x = sugs[Math.max(0, cur)]; if (x) choose(x); }
+  });
+}
+$('sug').addEventListener('pointerdown', ev => { const l = ev.target.closest('li'); if (l) { ev.preventDefault(); choose(sugs[l.dataset.i]); } });
+$('swap').onclick = () => { const f = pick.from, t = pick.to; pick = { from: t, to: f }; const v = $('from').value; $('from').value = $('to').value; $('to').value = v; go(); };
+for (const f of ['trip', 'findf']) $(f).addEventListener('submit', e => e.preventDefault());
+$('modes').innerHTML = Object.entries(NAME).map(([k, v]) => `<button type="button" data-m="${k}" aria-pressed="${modes.includes(k)}">${v}</button>`).join('');
+$('modes').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.m, on = modes.includes(k); if (on && modes.length === 1) return; modes = on ? modes.replace(k, '') : modes + k; b.setAttribute('aria-pressed', !on); store.set('modes', modes); go(); };
+$('day').innerHTML = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((d, i) => `<option value="${i}">${d}</option>`).join('');
+$('when').onchange = () => { const at = $('when').value === 'at', n = ist(); $('day').hidden = $('time').hidden = !at; if (at && !$('time').value) { $('day').value = n.day; $('time').value = String(Math.floor(n.t / 60)).padStart(2, 0) + ':' + String(Math.floor(n.t % 60)).padStart(2, 0); } go(); };
+$('day').onchange = $('time').onchange = () => go();
+const clock = () => { if ($('when').value === 'at' && $('time').value) { const [h, m] = $('time').value.split(':'); return { day: +$('day').value, t: h * 60 + +m }; } return ist(); };
+function tab(f) { $('tabT').setAttribute('aria-selected', !f); $('tabF').setAttribute('aria-selected', f); $('trip').hidden = f; $('findf').hidden = !f; $('rec').hidden = f; }
+$('tabT').onclick = () => { tab(false); focusRoute = null; go(); }; $('tabF').onclick = () => { tab(true); $('out').innerHTML = '<p class="note">Type a bus number to see its stops, or a stop to see what passes there.</p>'; $('q').focus(); };
+
+const ME = 'My location';
+// ---------- trips
+function go() {
+  if (!G) return; focusRoute = null;
+  for (const id of ['from', 'to']) if (!pick[id] && $(id).value.trim()) { const x = X.find(items, $(id).value, 1)[0]; if (x) set(id, x); else { res = null; $('out').innerHTML = `<p class="note"><b>No match for “${esc($(id).value)}”.</b> Try a nearby landmark, or tap the place on the map.</p>`; return; } }
+  if (!pick.from || !pick.to) return;
+  const c = clock(); res = X.plan(G, pick.from, pick.to, c.t, c.day, modes); if (!res.list.length) { const n = X.plan(G, pick.from, pick.to, 330, (c.day + 1) % 7, modes); if (n.list.length) res = Object.assign(n, { next: true }); } res.from = pick.from; res.to = pick.to; open = 0;
+  const key = x => ({ n: x.n, p: x.p }), r = { a: key(pick.from), b: key(pick.to) }, old = store.get('rec', []).filter(o => o.a.n !== r.a.n || o.b.n !== r.b.n); if (r.a.n !== ME && r.b.n !== ME) store.set('rec', [r, ...old].slice(0, 6)); recents(); draw(); fit();
+}
+function recents() { const l = store.get('rec', []).slice(1); $('rec').innerHTML = l.map((o, i) => `<button data-i="${i + 1}">${esc(o.a.n)} → ${esc(o.b.n)}</button>`).join(''); }
+const back = o => { const m = items.find(x => x.n === o.n && Math.hypot(x.p[0] - o.p[0], x.p[1] - o.p[1]) < .3); return m || { n: o.n, p: o.p }; };
+$('rec').onclick = e => { const b = e.target.closest('button'); if (!b) return; const o = store.get('rec', [])[b.dataset.i]; set('from', back(o.a)); set('to', back(o.b)); go(); };
+const range = j => { const e = j.rides.reduce((a, l) => a + ('bna'.includes(l.m) ? l.arr - l.dep : 0), 0), m = j.end - j.leave; return e > 6 ? span(m, Math.ceil((m + e * .35) / 5) * 5) : dur(m); };
+function draw() {
+  const L = res.list, o = [];
+  if (res.foot) o.push(`<p class="note"><b>Walk it: about ${dur(res.foot)}.</b></p>`);
+  if (res.next) o.push('<p class="note"><b>Nothing more tonight that we know of.</b> These are the first options tomorrow morning.</p>');
+  if (!L.length) o.push(`<p class="note"><b>Nothing found for this time.</b> ${modes.length < 7 ? 'Some transport types are switched off. Turn them on under Choose transport.' : 'Services may have stopped for the night. Try “Leave at” with a daytime time.'}</p>`);
+  L.forEach((j, i) => {
+    const f = j.fare, tot = j.end - j.leave;
+    o.push(`<article class="opt"><button data-o="${i}" aria-expanded="${i === open}"><div class="top"><span class="dur">${range(j)}</span><span class="when">${hm(j.leave)} start</span><span class="fare">${f.sum ? 'about ₹' + f.sum : ''}${f.auto ? (f.sum ? ' + auto' : 'Auto fare') : ''}</span></div>
+<div class="strip">${j.L.map(l => l.walk ? `<i class="w" style="flex:${l.walk / tot}" title="Walk"></i>` : `<i style="--c:${color(l)};flex:${(l.arr - l.dep) / tot}">${esc(lab(G.R[l.r]))}</i>`).join('')}</div>
+<div class="tag ${j.est ? 'est' : 'ok'}">${j.est ? (j.rides.some(l => 'mr'.includes(l.m)) ? 'Part timetable, part estimate' : 'Estimated, no published times') : 'From the timetable'} · ${j.rides.length - 1 ? j.rides.length - 1 + (j.rides.length > 2 ? ' changes' : ' change') : 'no changes'} · ${j.walk < 1 ? 'no walking' : 'walk ' + Math.round(j.walk) + ' min'}</div></button>${i === open ? steps(j) : ''}</article>`);
+  });
+  $('out').innerHTML = o.join('');
+}
+function steps(j) {
+  const h = [];
+  j.L.forEach((l, i) => {
+    if (l.walk) { h.push(`<li class="w"><b>Walk ${dur(l.walk)}</b> to ${esc(l.to < 0 ? res.to.n : sname(l.to) + (/[mr]/.test(G.S[l.to].m) ? (G.S[l.to].m === 'm' ? ' metro' : ' station') : ''))}</li>`); return; }
+    const r = G.R[l.r], q = G.P[l.pi].q, a = q[l.bi], b = q[l.ai], est = 'bna'.includes(l.m), al = X.also(G, l), n = l.ai - l.bi, ap = G.S[a].ap > 1;
+    const nm = l.m === 'r' ? `<span class="plate" style="--c:${color(l)}">Train ${esc(l.no)}</span>` : `<button class="plate" data-r="${l.r}" style="--c:${color(l)}">${esc(l.m === 'a' || l.m === 'f' || l.m === 't' ? NAME[l.m] + ': ' + r.l : r.n)}</button>`;
+    const freq = l.m === 'r' ? '' : l.m === 'm' || l.m === 'f' || l.m === 't' ? `Every ${Math.round(l.h)} min or so. ` : 'No published times. ';
+    h.push(`<li style="--c:${color(l)}"><time>${est ? '~' : ''}${hm(l.dep)}</time><b>${esc(sname(a))}</b><div>${nm}${al.slice(0, 7).map(x => `<button class="plate alt" data-r="${G.R.indexOf(x)}">${esc(x.n)}</button>`).join('')}${al.length > 7 ? `<span class="plate alt">+${al.length - 7} more</span>` : ''}</div>
+<p>${al.length ? 'Any of these will do. ' : ''}${freq}Towards ${esc(sname(q[q.length - 1]))}, ${n} stop${n > 1 ? 's' : ''}, ${dur(l.arr - l.dep)}.</p>${ap ? `<p class="warn">Stop position is approximate${G.S[a].near ? ', shown near ' + esc(G.S[a].near) : ''}. Ask locally for the exact spot.</p>` : ''}${'bn'.includes(l.m) && !r.ok ? '<p>Route from a community list, not confirmed by WBTC.</p>' : ''}</li>`);
+    const nx = j.L[i + 1]; if (nx && nx.walk) h.push(`<li style="--c:${color(l)}"><time>${est ? '~' : ''}${hm(l.arr)}</time><b>Get off at ${esc(sname(b))}</b></li>`);
+  });
+  h.push(`<li><time>~${hm(j.end)}</time><b>${esc(res.to.n)}</b></li>`); return `<ol class="steps">${h.join('')}</ol>${HOSTED ? `<p class="note"><a href="${esc(report(j))}" target="_blank" rel="noopener">Report a mistake in this trip</a></p>` : ''}`;
+}
+function report(j) { // opens a prefilled GitHub issue; a phone's exact position is never included
+  const t = `${res.from.n} to ${res.to.n}`, b = `Trip: ${t}\nSuggested: ${j.rides.map(l => `${lab(G.R[l.r])} from ${sname(G.P[l.pi].q[l.bi])} to ${sname(G.P[l.pi].q[l.ai])}`).join(', then ')}\n\nWhat is wrong, and what should it be?\n`;
+  return `${REPO}/issues/new?title=${encodeURIComponent('Wrong trip: ' + t)}&body=${encodeURIComponent(b)}`;
+}
+$('out').onclick = e => {
+  const r = e.target.closest('[data-r]'), o = e.target.closest('[data-o]'), s = e.target.closest('[data-s]'), a = e.target.closest('[data-end]');
+  if (r) showRoute(+r.dataset.r); else if (o) { const i = +o.dataset.o; open = open === i ? -1 : i; draw(); if (open >= 0) fit(); }
+  else if (s) { const i = +s.dataset.s; showStop(items.find(x => x.stops && x.stops.includes(i))); } else if (a) { set(a.dataset.end, here); tab(false); pick.from && pick.to ? go() : $(pick.from ? 'to' : 'from').focus(); }
+};
+let here = null; const ends = '<div class="act"><button data-end="from">From here</button><button data-end="to">To here</button></div>';
+
+function showRoute(i) {
+  const r = G.R[i], ps = G.P.filter(p => p.r === i); focusRoute = i; res = null; tab(true); $('q').value = r.m === 'r' ? '' : r.n; const p = ps[0], q = p.q, end = q.length - 1;
+  $('out').innerHTML = `<div class="sec"><h2>${esc(r.m === 'b' || r.m === 'n' ? NAME[r.m] + ' ' + r.n : r.n)}</h2><p>${esc(sname(q[0]))} to ${esc(sname(q[end]))}. ${'bn'.includes(r.m) ? (r.ok ? 'Listed by WBTC.' : 'From a community list, not confirmed by WBTC.') + ' No published times.' : ''}</p><ul class="sts">${q.map(s => `<li><button data-s="${s}">${esc(sname(s))}${G.S[s].ap > 1 ? ' <small>approximate position</small>' : ''}</button></li>`).join('')}</ul></div>`;
+  fitPts(q.filter(s => G.S[s].ap < 3).map(s => G.S[s].p)); $('side').scrollTop = 0;
+}
+function showStop(x) {
+  if (!x) return; here = x; focusRoute = null; res = null; tab(true); $('q').value = x.n; const c = ist(), dep = [], rt = new Map();
+  for (const s of x.stops) for (const [pi, i] of G.S[s].at) { const p = G.P[pi], r = G.R[p.r]; if (i === p.q.length - 1) continue; if ('mrft'.includes(p.m)) { const b = X.board(p, i, c.t, c.day); if (b && b.dep < c.t + 180) dep.push({ b, p, r }); } else rt.set(p.r, r); }
+  const seen = new Set(), D = dep.sort((a, b) => a.b.dep - b.b.dep).filter(d => { const k = d.p.r + sname(d.p.q.at(-1)); return !seen.has(k) && seen.add(k); }).slice(0, 12);
+  $('out').innerHTML = `<div class="sec"><h2>${esc(x.n)}</h2><p>${esc(kind(x))}${x.near ? ', shown near ' + esc(x.near) : ''}</p>${ends}${D.length ? '<b>Next departures</b>' + D.map(({ b, p, r }) => `<div class="dep"><i class="plate" style="font-style:normal;--c:${color({ m: r.m, r: p.r })}">${esc(lab(r))}</i><span>${esc(sname(p.q.at(-1)))}</span><time>${b.h ? 'every ' + Math.round(b.h) + ' min' : hm(b.dep)}</time></div>`).join('') : ''}${rt.size ? `<p style="margin-top:14px"><b>${rt.size} bus and auto routes pass here</b></p><div>${[...rt].map(([i, r]) => `<button class="plate${r.m === 'a' ? ' alt' : ''}" style="--c:var(--${r.m})" data-r="${i}">${esc(r.m === 'a' ? r.l : r.n)}</button>`).join('')}</div>` : ''}</div>`;
+  view.gx = x.p[0]; view.gy = x.p[1]; view.gs = Math.max(view.s, 70); anim(); $('side').scrollTop = 0;
+}
+
+// ---------- map: everything drawn here comes from the dataset, no tile server
+const cv = $('map'), cx = cv.getContext('2d'); let W = 1, H = 1, tilt = 1, col = {}, areas = [], shapes = new Map(), lines = [], veh = [], ride = null, dirty = true;
+const view = { x: 0, y: 0, s: 34, gx: 0, gy: 0, gs: 34 };
+function css() { const p = document.createElement('i'); document.body.append(p); for (const k of ['land', 'water', 'ink', 'mute', 'bg', 'b', 'n', 'm', 'r', 'a', 'f', 't', 'line']) { p.style.color = `var(--${k})`; col[k] = getComputedStyle(p).color; } p.remove(); dirty = true; }
+new MutationObserver(css).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', css);
+const A = () => tilt * .82; // tilt angle in radians
+function pj(p) { const x = (p[0] - view.x) * view.s, y = (p[1] - view.y) * view.s, a = A(), D = H * 1.5, den = D + y * Math.sin(a); if (den < D * .28) return null; const f = D / den; return [W / 2 + x * f, H * (.5 + .08 * tilt) - y * Math.cos(a) * f, f]; }
+function un(sx, sy) { const a = A(), D = H * 1.5, v = H * (.5 + .08 * tilt) - sy, y = v * D / (D * Math.cos(a) - v * Math.sin(a)), f = D / (D + y * Math.sin(a)); return [view.x + (sx - W / 2) / f / view.s, view.y + y / view.s]; }
+function path(pts) { let on = false; for (const p of pts) { const q = pj(p); if (!q) { on = false; continue; } on ? cx.lineTo(q[0], q[1]) : cx.moveTo(q[0], q[1]); on = true; } }
+const vis = b => { const m = Math.max(W, H) / view.s * (tilt ? 2.4 : .8); return b[0] < view.x + m && b[2] > view.x - m && b[1] < view.y + m && b[3] > view.y - m; };
+const bb = p => [Math.min(...p.map(a => a[0])), Math.min(...p.map(a => a[1])), Math.max(...p.map(a => a[0])), Math.max(...p.map(a => a[1]))];
+const pairs = v => { const o = []; for (let i = 0; i < v.length; i += 2) o.push(X.xy(v[i], v[i + 1])); return o; };
+const seg = (i, j) => { const k = Math.min(i, j) + '-' + Math.max(i, j), kk = i + '>' + j; let s = shapes.get(kk); if (!s) { let p = G.sh[k] ? pairs(G.sh[k]) : [G.S[i].p, G.S[j].p]; if (G.sh[k] && i > j) p = p.reverse(); const d = [0]; for (let n = 1; n < p.length; n++) d.push(d[n - 1] + G.D(p[n - 1], p[n])); s = { p, d }; shapes.set(kk, s); } return s; };
+const along = (s, t) => { const L = s.d.at(-1) * t; let i = 1; while (i < s.d.length - 1 && s.d[i] < L) i++; const a = s.p[i - 1], b = s.p[i], u = (L - s.d[i - 1]) / (s.d[i] - s.d[i - 1] || 1); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, Math.atan2(b[1] - a[1], b[0] - a[0])]; };
+const legPts = l => { const q = G.P[l.pi].q, o = []; for (let i = l.bi; i < l.ai; i++) o.push(...seg(q[i], q[i + 1]).p); return o; };
+
+function where(p, c, base, t) { const e = t - base; if (e < 0 || e > c.at(-1)) return null; let i = 1; while (i < c.length - 1 && c[i] < e) i++; const u = Math.min(1, Math.max(0, (e - c[i - 1]) / ((c[i] - c[i - 1]) || 1))); return [along(seg(p.q[i - 1], p.q[i]), u), i]; }
+function vehicles() { // where each scheduled train, metro, ferry and tram should be right now
+  const n = ist(), o = []; if (!G) return;
+  G.P.forEach((p, pi) => {
+    if ('bna'.includes(p.m)) return;
+    if (p.t) for (const tr of p.t) { if (!(tr[1] >> n.day & 1)) continue; const w = where(p, p.c[tr[2]], tr[0], n.t); if (w) o.push({ id: tr[3], pi, m: 'r', at: w[0], i: w[1], base: tr[0], c: p.c[tr[2]], no: tr[3] }); }
+    else p.w.forEach((w, wi) => { if (!(w[0] >> n.day & 1)) return; const first = Math.max(0, Math.ceil((n.t - p.c.at(-1) - w[1]) / w[3])); for (let k = first; w[1] + k * w[3] <= Math.min(n.t, w[2]); k++) { const base = w[1] + k * w[3], a = where(p, p.c, base, n.t); if (a) o.push({ id: pi + '-' + wi + '-' + k, pi, m: p.m, at: a[0], i: a[1], base, c: p.c }); } });
+  }); veh = o;
+}
+const vcol = v => v.m === 'm' ? LINE[G.R[G.P[v.pi].r].n.split(' ')[0]] : col[v.m];
+let taken = [];
+let queue = []; const text = (...a) => queue.push(a);
+function put(s, x, y, c, f, halo = true) { cx.font = f; const w = cx.measureText(s).width, b = [x - w / 2 - 3, y - 9, x + w / 2 + 3, y + 9]; if (taken.some(t => t[0] < b[2] && t[2] > b[0] && t[1] < b[3] && t[3] > b[1])) return false; taken.push(b); cx.textAlign = 'center'; cx.textBaseline = 'middle'; if (halo) { cx.strokeStyle = col.land; cx.lineWidth = 4; cx.lineJoin = 'round'; cx.strokeText(s, x, y); } cx.fillStyle = c; cx.fillText(s, x, y); return true; }
+const F = '"Anek Latin",sans-serif', on = q => q && q[0] > -40 && q[0] < W + 40 && q[1] > -20 && q[1] < H + 20;
+function render() {
+  if (!G || W < 2) return; queue = []; taken = [[0, 0, 250, 66], [W - 74, 0, W, 180]]; cx.fillStyle = col.land; cx.fillRect(0, 0, W, H); cx.lineCap = cx.lineJoin = 'round';
+  if (streets) tiles();
+  if (!streets) { cx.strokeStyle = col.water; cx.lineWidth = Math.max(4, view.s * .55); cx.beginPath(); G.river.forEach(r => path(r)); cx.stroke();
+  cx.lineWidth = Math.max(1, view.s * .035); cx.beginPath(); G.canal.forEach(r => path(r)); cx.stroke(); }
+  const busy = (res && res.list[open]) || focusRoute !== null; cx.globalAlpha = busy ? .4 : 1;
+  cx.strokeStyle = col.r; cx.lineWidth = 1.6; cx.beginPath(); lines.forEach(l => { if (l.m === 'r' && vis(l.b)) path(l.p); }); cx.stroke();
+  for (const l of lines) if (l.m === 'm' && vis(l.b)) { cx.strokeStyle = l.c; cx.lineWidth = Math.min(7, 2.5 + view.s / 28); cx.beginPath(); path(l.p); cx.stroke(); }
+  if (view.s > 75) for (const s of G.S) if (s.at.length && s.ap < 3 && 'bat'.includes(s.m)) { const q = pj(s.p); if (!on(q)) continue; cx.beginPath(); cx.arc(q[0], q[1], 3, 0, 7); s.ap > 1 ? (cx.strokeStyle = col.b, cx.lineWidth = 1.2, cx.stroke()) : (cx.fillStyle = col.b, cx.fill()); }
+  cx.globalAlpha = 1;
+  if (focusRoute !== null) { const p = G.P.find(p => p.r === focusRoute); cx.strokeStyle = p.m === 'm' ? LINE[G.R[p.r].n.split(' ')[0]] : col[p.m]; cx.lineWidth = 5; cx.beginPath(); for (let i = 1; i < p.q.length; i++) path(seg(p.q[i - 1], p.q[i]).p); cx.stroke(); for (const s of p.q) dot(G.S[s].p, 4.5, cx.strokeStyle, G.S[s].ap > 1); }
+  const j = res && res.list[open];
+  if (j) {
+    let last = res.from.p;
+    for (const l of j.L) {
+      if (l.walk) { const e = l.to < 0 ? res.to.p : G.S[l.to].p; cx.setLineDash([1, 9]); cx.strokeStyle = col.ink; cx.lineWidth = 4; cx.beginPath(); path([last, e]); cx.stroke(); cx.setLineDash([]); last = e; continue; }
+      const c = l.m === 'm' ? LINE[G.R[l.r].n.split(' ')[0]] : col[l.m], pts = legPts(l); cx.strokeStyle = col.bg; cx.lineWidth = 11; cx.beginPath(); path(pts); cx.stroke(); cx.strokeStyle = c; cx.lineWidth = 6; cx.beginPath(); path(pts); cx.stroke(); last = G.S[G.P[l.pi].q[l.ai]].p; dot(pts[0], 6, c); dot(last, 6, c);
+    }
+    pin(res.from, 'A'); pin(res.to, 'B');
+    for (const l of j.rides) for (const i of [l.bi, l.ai]) { const s = G.S[G.P[l.pi].q[i]], q = pj(s.p); if (on(q)) text(s.n, q[0], q[1] + 17, col.ink, '600 14px ' + F); }
+  } else if (here && $('tabF').getAttribute('aria-selected') === 'true' && focusRoute === null) pin(here, '');
+  for (const s of G.S) if (s.m === 'm' && view.s > 26) { const q = pj(s.p); if (!on(q)) continue; if (!busy) dot(s.p, 3.6, col.ink); if (view.s > 48) text(s.n, q[0], q[1] - 13, col.ink, '600 13px ' + F); }
+  if (!streets) for (const a of areas) { if (a.r > view.s) break; const q = pj(a.p); if (on(q) && (tilt === 0 || q[2] > .55)) text(a.n, q[0], q[1], col.mute, (a.big ? '700 16px ' : '400 14px ') + F); }
+  if (view.s > 60) for (const s of G.S) if (s.m === 'r') { const q = pj(s.p); if (on(q)) { dot(s.p, 3, col.r); text(s.n, q[0], q[1] + 13, col.ink, '400 13px ' + F); } }
+  veh.sort((a, b) => b.at[1] - a.at[1]).forEach(v => body(v)); queue.forEach(a => put(...a));
+}
+// Street background: OpenStreetMap's own tiles, only in the hosted app and only when switched on.
+let streets = false; const tc = new Map();
+function tiles() {
+  const [w, n] = ll(un(0, 0)), [e, s] = ll(un(W, H)), z = Math.max(8, Math.min(18, Math.round(Math.log2(view.s * 40030 * Math.cos(22.57 * Math.PI / 180) / 256)))), N = 2 ** z;
+  const tx = lo => (lo + 180) / 360 * N, ty = la => (1 - Math.asinh(Math.tan(la * Math.PI / 180)) / Math.PI) / 2 * N, lo = x => x / N * 360 - 180, la = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / N))) * 180 / Math.PI;
+  for (let x = Math.floor(tx(w)); x <= tx(e); x++) for (let y = Math.floor(ty(n)); y <= ty(s); y++) {
+    const k = z + '/' + x + '/' + y; let t = tc.get(k); if (!t) { t = new Image(); t.onload = () => { dirty = true; }; t.src = `https://tile.openstreetmap.org/${k}.png`; tc.set(k, t); if (tc.size > 300) tc.delete(tc.keys().next().value); }
+    if (t.complete && t.naturalWidth) { const a = pj(X.xy(la(y), lo(x))), b = pj(X.xy(la(y + 1), lo(x + 1))); cx.drawImage(t, a[0], a[1], b[0] - a[0] + .6, b[1] - a[1] + .6); }
+  }
+}
+const ll = p => [88.36 + p[0] / 102.7, 22.57 + p[1] / 111.2];
+function dot(p, r, c, hollow) { const q = pj(p); if (!on(q)) return; cx.beginPath(); cx.arc(q[0], q[1], r, 0, 7); cx.fillStyle = col.bg; cx.fill(); cx.strokeStyle = c; cx.lineWidth = 2.5; if (hollow) cx.setLineDash([2, 3]); cx.stroke(); cx.setLineDash([]); cx.strokeStyle = c; }
+function pin(x, s) { const q = pj(x.p); if (!q) return; const [a, b] = q; cx.fillStyle = '#ffc61a'; cx.strokeStyle = '#1b1503'; cx.lineWidth = 2.5; cx.beginPath(); cx.moveTo(a, b); cx.bezierCurveTo(a - 4, b - 12, a - 14, b - 16, a - 14, b - 27); cx.arc(a, b - 27, 14, Math.PI, 0); cx.bezierCurveTo(a + 14, b - 16, a + 4, b - 12, a, b); cx.fill(); cx.stroke(); cx.fillStyle = '#1b1503'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.font = '800 16px ' + F; s ? cx.fillText(s, a, b - 27) : (cx.beginPath(), cx.arc(a, b - 27, 4, 0, 7), cx.fill()); taken.push([a - 18, b - 44, a + 18, b]); }
+function body(v) { // a small extruded box lying along its track
+  const L = Math.max(.13, 11 / view.s) * (v.m === 'r' ? 1.25 : v.m === 'm' ? 1 : .6), w = L * .24, h = tilt * Math.max(4, Math.min(9, view.s * .06)), [x, y, a] = v.at, c = Math.cos(a), s = Math.sin(a), q = [[L, w], [L, -w], [-L, -w], [-L, w]].map(([i, j]) => pj([x + i * c - j * s, y + i * s + j * c]));
+  if (q.some(p => !p) || !on(q[0])) return; v.sx = (q[0][0] + q[2][0]) / 2; v.sy = (q[0][1] + q[2][1]) / 2 - h; const f = vcol(v), poly = (k, l) => { cx.beginPath(); k.forEach((p, i) => i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1])); cx.closePath(); cx.fillStyle = l; cx.fill(); };
+  if (h) for (let i = 0; i < 4; i++) { const p = q[i], r = q[(i + 1) % 4]; if (r[0] < p[0] === false && p[0] === r[0]) continue; poly([p, r, [r[0], r[1] - h], [p[0], p[1] - h]], f); poly([p, r, [r[0], r[1] - h], [p[0], p[1] - h]], '#0006'); }
+  const top = q.map(p => [p[0], p[1] - h]); poly(top, f); cx.strokeStyle = ride === v.id ? '#ffc61a' : col.bg; cx.lineWidth = ride === v.id ? 3 : 1.2; cx.lineJoin = 'round'; cx.stroke();
+}
+function fitPts(p) { if (!p.length) return; const b = bb(p), w = Math.max(.8, b[2] - b[0]), h = Math.max(.8, b[3] - b[1]); view.gx = (b[0] + b[2]) / 2; view.gy = (b[1] + b[3]) / 2 + h * .04 * tilt; view.gs = Math.min(130, Math.max(5, Math.min(W * .72 / w, (H - 110) * (tilt ? .9 : .8) / h))); ride = null; $('pop').hidden = true; anim(); }
+function fit() { const j = res && res.list[open]; if (res) fitPts([res.from.p, res.to.p, ...(j ? j.rides.flatMap(legPts) : [])]); }
+let run = false; function anim() { if (rm.matches) { view.x = view.gx; view.y = view.gy; view.s = view.gs; dirty = true; return; } run = true; }
+let lastV = 0; function frame(t) {
+  requestAnimationFrame(frame); if (!G) return;
+  if (t - lastV > (ride ? 60 : 250)) { lastV = t; vehicles(); dirty = true; if (ride) { const v = veh.find(v => v.id === ride); if (v) { view.gx = v.at[0]; view.gy = v.at[1]; view.gs = Math.max(view.gs, 80); run = true; if (t % 1000 < 80) popVeh(v); } else { ride = null; $('pop').hidden = true; } } }
+  if (run) { const k = .14; view.x += (view.gx - view.x) * k; view.y += (view.gy - view.y) * k; view.s += (view.gs - view.s) * k; if (Math.abs(view.gx - view.x) * view.s < .3 && Math.abs(view.gy - view.y) * view.s < .3 && Math.abs(view.gs / view.s - 1) < .002) run = false; dirty = true; }
+  if (dirty) { dirty = false; render(); }
+}
+function count() { const c = {}; veh.forEach(v => c[v.m] = (c[v.m] || 0) + 1); $('live').innerHTML = `<b>${(c.r || 0) + (c.m || 0)} trains running</b><br>${c.r || 0} local, ${c.m || 0} metro. By timetable, not GPS`; }
+function popVeh(v) { const p = G.P[v.pi], r = G.R[p.r]; $('pop').hidden = false; $('pop').innerHTML = `<button class="x" aria-label="Close">×</button><h3>${esc(v.m === 'r' ? 'Local train ' + v.no : r.n)} to ${esc(sname(p.q.at(-1)))}</h3><p>Next: <b>${esc(sname(p.q[v.i]))}</b>, about ${hm(v.base + v.c[v.i])}. Riding along; drag the map to stop.</p>`; }
+$('pop').onclick = e => { if (e.target.closest('.x')) { ride = null; $('pop').hidden = true; } const a = e.target.closest('[data-end]'); if (a) { set(a.dataset.end, here); $('pop').hidden = true; tab(false); if (pick.from && pick.to) go(); } };
+function tap(x, y) {
+  const v = veh.map(v => [Math.hypot((v.sx ?? -999) - x, (v.sy ?? 0) - y), v]).sort((a, b) => a[0] - b[0])[0]; if (v && v[0] < 16) { ride = v[1].id; popVeh(v[1]); return; }
+  const w = un(x, y); let b = null, bd = 16; for (const s of items) if (s.stops && s.ap < 3 && (view.s > 75 || /[mr]/.test(s.m))) { const q = pj(s.p); if (!q) continue; const d = Math.hypot(q[0] - x, q[1] - y); if (d < bd) { bd = d; b = s; } }
+  if (b) return showStop(b); const n = G.near(w, 6).find(([s]) => G.S[s].ap < 3); here = { n: n ? 'Near ' + sname(n[0]) : 'Point on map', p: w }; $('pop').hidden = false; $('pop').innerHTML = `<button class="x" aria-label="Close">×</button><h3>${esc(here.n)}</h3>${ends}`;
+}
+const pts = new Map(); let moved = 0, pinch = 0;
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]); moved = pts.size > 1 ? 99 : 0; pinch = 0; run = false; });
+cv.addEventListener('pointermove', e => {
+  const o = pts.get(e.pointerId); if (!o) return; const n = [e.offsetX, e.offsetY];
+  if (pts.size === 1) { const a = un(...o), b = un(...n); moved += Math.hypot(n[0] - o[0], n[1] - o[1]); if (moved > 5) { view.x += a[0] - b[0]; view.y += a[1] - b[1]; ride = null; } }
+  pts.set(e.pointerId, n); if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoom(d / pinch, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinch = d; } dirty = true;
+});
+const up = e => { const o = pts.get(e.pointerId); pts.delete(e.pointerId); pinch = 0; if (o && moved <= 5 && e.type === 'pointerup' && G) tap(...o); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+function zoom(k, x, y) { const a = un(x, y); view.s = Math.min(420, Math.max(4, view.s * k)); const b = un(x, y); view.x += a[0] - b[0]; view.y += a[1] - b[1]; view.gs = view.s; view.gx = view.x; view.gy = view.y; run = false; dirty = true; }
+cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0016), e.offsetX, e.offsetY); }, { passive: false });
+$('zi').onclick = () => zoom(1.5, W / 2, H / 2); $('zo').onclick = () => zoom(1 / 1.5, W / 2, H / 2); const mode = (t, s) => { tilt = t; streets = s; $('tilt').setAttribute('aria-pressed', !!t); $('str').setAttribute('aria-pressed', s); $('osm').hidden = !s; dirty = true; };
+$('tilt').onclick = () => mode(tilt ? 0 : 1, false); $('str').onclick = () => mode(streets ? 1 : 0, !streets); // tiles are flat, so streets and 3D take turns
+$('str').hidden = $('loc').hidden = !HOSTED;
+$('loc').onclick = () => {
+  if (!navigator.geolocation) return say('This browser cannot share a location.'); say('Finding you…');
+  navigator.geolocation.getCurrentPosition(g => {
+    const p = X.xy(g.coords.latitude, g.coords.longitude); if (Math.hypot(...p) > 90) return say('You seem to be outside greater Kolkata, so nothing was filled in.');
+    $('pop').hidden = true; set('from', { n: ME, p }); tab(false); if (pick.to) go(); else { view.gx = p[0]; view.gy = p[1]; view.gs = 70; anim(); $('to').focus(); }
+  }, e => say(e.code === 1 ? 'Location is blocked. Allow it in your browser settings, or type a place.' : 'Could not find your location. Type a place instead.'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+};
+function say(t) { $('pop').hidden = false; $('pop').innerHTML = `<button class="x" aria-label="Close">×</button><h3>${esc(t)}</h3>`; }
+if (HOSTED && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+const ro = new ResizeObserver(() => { const r = $('mapbox').getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; cx.setTransform(d, 0, 0, d, 0, 0); dirty = true; if (res) fit(); }); ro.observe($('mapbox'));
+
+async function start() {
+  css(); let net, places;
+  try { [net, places] = await Promise.all(['network.json', 'places.json'].map(f => fetch(f).then(r => { if (!r.ok) throw r.status; return r.json(); }))); }
+  catch { $('load').textContent = 'The route data did not load. Check your connection and reload.'; return; }
+  G = X.load(net); G.river = net.river.map(pairs); G.canal = net.canal.map(pairs); items = X.index(G, places);
+  const seen = new Set(); G.P.forEach(p => { if ('mr'.includes(p.m)) for (let i = 1; i < p.q.length; i++) { const a = p.q[i - 1], b = p.q[i], k = p.m + Math.min(a, b) + '-' + Math.max(a, b); if (seen.has(k) || !G.sh[k.slice(1)]) continue; seen.add(k); const s = seg(a, b).p; lines.push({ m: p.m, p: s, b: bb(s), c: p.m === 'm' ? LINE[G.R[p.r].n.split(' ')[0]] : '' }); } });
+  const BIG = new Set(['Kolkata', 'Howrah', 'Salt Lake', 'New Town', 'Barrackpore', 'Barasat', 'Baruipur', 'Serampore', 'Uluberia', 'Kalyani', 'Budge Budge']), MID = new Set(['Behala', 'Jadavpur', 'Gariahat', 'Ballygunge', 'Alipore', 'Tollygunge', 'Shyambazar', 'Dum Dum', 'Garia', 'Kasba', 'Tangra', 'Rajarhat', 'Bally', 'Santragachi', 'Shibpur', 'Sonarpur', 'Joka', 'Baranagar', 'Lake Town']), got = new Set();
+  for (const p of places) { const n = p[0]; if (got.has(n) || !['Area', 'Town'].includes(p[3])) continue; const r = BIG.has(n) ? 6 : MID.has(n) ? 20 : p[1] > 22.4 && p[1] < 22.75 && p[2] > 88.25 && p[2] < 88.52 ? 85 : 999; if (r < 999) { got.add(n); areas.push({ n, p: X.xy(p[1], p[2]), r, big: r === 6 }); } } areas.sort((a, b) => a.r - b.r);
+  vehicles(); count(); setInterval(count, 3000); requestAnimationFrame(frame);
+  const s = window.claude?.hot?.data, last = store.get('rec', [])[0], a = s?.from || last?.a, b = s?.to || last?.b;
+  if ($('from').value || $('to').value) return go();
+  if (a && b) { set('from', back(a)); set('to', back(b)); } else { set('from', X.find(items, 'Garia', 1)[0]); set('to', X.find(items, 'Sector V', 1)[0]); } go();
+}
+window.claude?.hot?.snapshot?.(() => ({ from: pick.from && { n: pick.from.n, p: pick.from.p }, to: pick.to && { n: pick.to.n, p: pick.to.p } }));
+start();
+}

@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "Jabo Kolkata",
+  "short_name": "Jabo Kolkata",
+  "description": "Plan trips across Kolkata by bus, metro, local train, ferry, tram and auto.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffc61a",
+  "theme_color": "#ffc61a",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
