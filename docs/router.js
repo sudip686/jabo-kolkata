@@ -156,5 +156,5 @@
     }
     return o.sort((a, b) => b[0] - a[0]).slice(0, lim).map(x => x[1]);
   }
-  root.Router = { load, plan, index, find, also, last, board, norm, skel, xy, legKm, walkMin };
+  root.Router = { load, plan, index, find, also, last, board, norm, skel, xy, legKm, walkMin, WIND };
 })(typeof window === 'undefined' ? globalThis : window);

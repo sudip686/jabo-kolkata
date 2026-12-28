@@ -31,7 +31,11 @@ node --test
 
 `python3 tests/phone_check.py` runs the app at phone size in Chrome, including offline (its first lines say how).
 
-When you change a file in `docs`, raise the version number in both `docs/sw.js` (`jabo-v11`) and the script tags in `docs/index.html` (`?v=11`). A test checks that they agree.
+When you change a file in `docs`, raise the version number in both `docs/sw.js` (`jabo-v12`) and the script tags in `docs/index.html` (`?v=12`). A test checks that they agree.
+
+## GPS
+
+The app asks before using the phone's location. The position is used on the phone only: it is never sent anywhere or stored. "Start trip" follows the chosen trip while the app is open and warns before the stop where you get off. It cannot run with the screen off, and GPS does not work in underground metro sections.
 
 ## How far to trust it
 

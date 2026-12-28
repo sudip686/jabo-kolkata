@@ -66,7 +66,7 @@ function speak(l, quiet) {
   $('modes').innerHTML = Object.entries(NAME).map(([k, v]) => `<button type="button" data-m="${k}" aria-pressed="${modes.includes(k)}">${T(v)}</button>`).join('');
   const d = $('day').value; $('day').innerHTML = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((d, i) => `<option value="${i}">${T(d)}</option>`).join(''); $('day').value = d || 0;
   if (quiet) return; store.set('lang', l); $('pop').hidden = true; ride = null; for (const id of ['from', 'to']) if (pick[id]) $(id).value = nm(pick[id].n);
-  recents(); count(); dirty = true; if (res) draw(); else if (focusRoute !== null) showRoute(focusRoute); else if ($('findf').hidden === false) here && here.stops ? showStop(here) : $('tabF').onclick();
+  if (!$('gps').hidden) askGPS(true); if (guide) follow(); recents(); count(); dirty = true; if (res) draw(); else if (focusRoute !== null) showRoute(focusRoute); else if ($('findf').hidden === false) here && here.stops ? showStop(here) : $('tabF').onclick();
 }
 $('lang').onclick = () => speak(lang === 'bn' ? 'en' : 'bn');
 $('when').onchange = () => { const at = $('when').value === 'at', n = ist(); $('day').hidden = $('time').hidden = !at; if (at && !$('time').value) { $('day').value = n.day; $('time').value = String(Math.floor(n.t / 60)).padStart(2, 0) + ':' + String(Math.floor(n.t % 60)).padStart(2, 0); } go(); };
@@ -99,10 +99,10 @@ function askPlace(k) { // small form for choosing Home or Work
   $('out').innerHTML = `<div class="sec"><h2>${t}</h2><p>${T('Kept on this phone only.')}</p><div class="box ask"><div class="row"><input id="place" role="combobox" aria-expanded="false" aria-controls="sug" aria-label="${t}" placeholder="${T('Stop, area or landmark')}" value="${p ? esc(nm(p.n)) : ''}"></div></div><div class="act"><button class="alt" data-x="cancel">${T('Cancel')}</button>${p ? `<button class="alt" data-x="${k}">${T('Remove')}</button>` : ''}</div></div>`;
   const e = $('place'); e.dataset.k = k; combo(e); e.focus();
 }
-const star = () => { const r = { a: { n: res.from.n, p: res.from.p }, b: { n: res.to.n, p: res.to.p } }, s = store.get('saved', []), on = s.some(o => same(o, r)); store.set('saved', on ? s.filter(o => !same(o, r)) : [...s, r].slice(-8)); recents(); draw(); };
+const star = () => { const f = cover(res.from), t = cover(res.to); if (!f || !t) return; const r = { a: { n: f.n, p: f.p }, b: { n: t.n, p: t.p } }, s = store.get('saved', []), on = s.some(o => same(o, r)); store.set('saved', on ? s.filter(o => !same(o, r)) : [...s, r].slice(-8)); recents(); draw(); };
 const back = o => { const m = items.find(x => x.n === o.n && Math.hypot(x.p[0] - o.p[0], x.p[1] - o.p[1]) < .3); return m || { n: o.n, p: o.p }; };
 $('rec').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.install) { const e = installer; installer = null; if (e) e.prompt(); return recents(); } if (b.dataset.p) return store.get(b.dataset.p, null) ? goTo(b.dataset.p) : askPlace(b.dataset.p); const [x, y] = b.dataset.r ? JSON.parse(b.dataset.r) : (o => [o.a, o.b])(store.get('saved', [])[b.dataset.s]); set('from', back(x)); set('to', back(y)); go(); };
-$('out').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x; if (x === 'star') return star(); if (x === 'share') return share(b); if (x === 'edit-home' || x === 'edit-work') return askPlace(x.slice(5)); if (x !== 'cancel') { store.set(x, null); recents(); } res ? draw() : go(); });
+$('out').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x; if (x === 'star') return star(); if (x === 'share') return share(b); if (x === 'start') return startTrip(); if (x === 'edit-home' || x === 'edit-work') return askPlace(x.slice(5)); if (x !== 'cancel') { store.set(x, null); recents(); } res ? draw() : go(); });
 const range = j => { const e = j.rides.reduce((a, l) => a + ('bna'.includes(l.m) ? l.arr - l.dep : 0), 0), m = j.end - j.leave; return e > 6 ? span(m, Math.ceil((m + e * .35) / 5) * 5) : dur(m); };
 function draw() {
   const L = res.list, o = [];
@@ -112,11 +112,11 @@ function draw() {
   L.forEach((j, i) => {
     const f = j.fare, tot = j.end - j.leave;
     o.push(`<article class="opt"><button data-o="${i}" aria-expanded="${i === open}"><div class="top"><span class="dur">${range(j)}</span><span class="when">${T('{t} start', { t: hm(j.leave) })}</span><span class="fare">${f.sum ? T('about ₹{n}', { n: num(f.sum) }) : ''}${f.auto ? T(f.sum ? ' + auto' : 'Auto fare') : ''}</span></div>
-<div class="strip">${j.L.map(l => l.walk ? `<i class="w" style="flex:${l.walk / tot}" title="Walk"></i>` : `<i style="--c:${color(l)};flex:${(l.arr - l.dep) / tot}">${esc(lab(G.R[l.r]))}</i>`).join('')}</div>
+<div class="strip">${j.L.map(l => l.walk ? `<i class="w" style="flex:${l.walk / tot}" title="${T('Walk')}"></i>` : `<i style="--c:${color(l)};flex:${(l.arr - l.dep) / tot}">${esc(lab(G.R[l.r]))}</i>`).join('')}</div>
 <div class="tag ${j.est ? 'est' : 'ok'}">${T(j.est ? (j.rides.some(l => 'mr'.includes(l.m)) ? 'Part timetable, part estimate' : 'Estimated, no published times') : 'From the timetable')} · ${T(j.rides.length === 1 ? 'no changes' : j.rides.length === 2 ? '1 change' : '{n} changes', { n: num(j.rides.length - 1) })} · ${j.walk < 1 ? T('no walking') : T('walk {n} min', { n: num(Math.round(j.walk)) })}</div></button>${i === open ? steps(j) : ''}</article>`);
   });
-  const sv = store.get('saved', []).some(s => same(s, { a: res.from, b: res.to })), ed = ['home', 'work'].filter(k => store.get(k, null));
-  if (L.length) o.push(`<div class="act pad">${HOSTED ? `<button data-x="share">${T('Share this trip')}</button>` : ''}<button class="alt" data-x="star">${T(sv ? '★ Saved. Tap to remove' : '☆ Save this trip')}</button>${ed.map(k => `<button class="alt" data-x="edit-${k}">${T(k === 'home' ? 'Change home' : 'Change work')}</button>`).join('')}</div>`);
+  const sv = store.get('saved', []).some(s => same(s, { a: cover(res.from) || res.from, b: cover(res.to) || res.to })), ed = ['home', 'work'].filter(k => store.get(k, null));
+  if (L.length) o.push(`<div class="act pad">${HOSTED ? `<button class="alt" data-x="share">${T('Share this trip')}</button>` : ''}<button class="alt" data-x="star">${T(sv ? '★ Saved. Tap to remove' : '☆ Save this trip')}</button>${ed.map(k => `<button class="alt" data-x="edit-${k}">${T(k === 'home' ? 'Change home' : 'Change work')}</button>`).join('')}</div>`);
   $('out').innerHTML = o.join('');
 }
 function steps(j) {
@@ -124,13 +124,13 @@ function steps(j) {
   j.L.forEach((l, i) => {
     if (l.walk) { h.push(`<li class="w">${T('<b>Walk {d}</b> to {x}', { d: dur(l.walk), x: esc(l.to < 0 ? nm(res.to.n) : 'mr'.includes(G.S[l.to].m) ? T(G.S[l.to].m === 'm' ? '{x} metro' : '{x} station', { x: sname(l.to) }) : sname(l.to)) })}</li>`); return; }
     const r = G.R[l.r], q = G.P[l.pi].q, a = q[l.bi], b = q[l.ai], est = 'bna'.includes(l.m), al = X.also(G, l), n = l.ai - l.bi, ap = G.S[a].ap > 1;
-    const plate = l.m === 'r' ? `<span class="plate" style="--c:${color(l)}">${T('Train {n}', { n: esc(l.no) })}</span>` : `<button class="plate" data-r="${l.r}" style="--c:${color(l)}">${esc(l.m === 'a' || l.m === 'f' || l.m === 't' ? T(NAME[l.m]) + ': ' + r.l : r.n)}</button>`;
+    const plate = l.m === 'r' ? `<span class="plate" style="--c:${color(l)}">${T('Train {n}', { n: esc(l.no) })}</span>` : `<button class="plate" data-r="${l.r}" style="--c:${color(l)}">${esc(l.m === 'a' || l.m === 'f' || l.m === 't' ? T(NAME[l.m]) + ': ' + r.l : T(r.n))}</button>`;
     const freq = l.m === 'r' ? '' : l.m === 'm' || l.m === 'f' || l.m === 't' ? T('Every {n} min or so. ', { n: num(Math.round(l.h)) }) : T('No published times. ');
     h.push(`<li style="--c:${color(l)}"><time>${est ? '~' : ''}${hm(l.dep)}</time><b>${esc(sname(a))}</b><div>${plate}${al.slice(0, 7).map(x => `<button class="plate alt" data-r="${G.R.indexOf(x)}">${esc(x.n)}</button>`).join('')}${al.length > 7 ? `<span class="plate alt">${T('+{n} more', { n: num(al.length - 7) })}</span>` : ''}</div>
 <p>${al.length ? T('Any of these will do. ') : ''}${freq}${T(n > 1 ? 'Towards {x}, {n} stops, {d}.' : 'Towards {x}, {n} stop, {d}.', { x: esc(sname(q[q.length - 1])), n: num(n), d: dur(l.arr - l.dep) })}</p>${lastNote(l)}${ap ? `<p class="warn">${T(G.S[a].near ? 'Stop position is approximate, shown near {x}. Ask locally for the exact spot.' : 'Stop position is approximate. Ask locally for the exact spot.', { x: esc(nm(G.S[a].near)) })}</p>` : ''}${'bn'.includes(l.m) && !r.ok ? `<p>${T('Route from a community list, not confirmed by WBTC.')}</p>` : ''}</li>`);
     const nx = j.L[i + 1]; if (nx && nx.walk) h.push(`<li style="--c:${color(l)}"><time>${est ? '~' : ''}${hm(l.arr)}</time>${T('<b>Get off at {x}</b>', { x: esc(sname(b)) })}</li>`);
   });
-  h.push(`<li><time>~${hm(j.end)}</time><b>${esc(nm(res.to.n))}</b></li>`); return `<ol class="steps">${h.join('')}</ol>${HOSTED ? `<p class="note"><a href="${esc(report(j))}" target="_blank" rel="noopener">${T('Report a mistake in this trip')}</a></p>` : ''}`;
+  h.push(`<li><time>~${hm(j.end)}</time><b>${esc(nm(res.to.n))}</b></li>`); return `${HOSTED && !res.next ? `<div class="act pad"><button data-x="start">${T('Start trip')}</button></div>` : ''}<ol class="steps">${h.join('')}</ol>${HOSTED ? `<p class="note"><a href="${esc(report(j))}" target="_blank" rel="noopener">${T('Report a mistake in this trip')}</a></p>` : ''}`;
 }
 function lastNote(l) { if (!'mr'.includes(l.m)) return ''; const t = X.last(G, l, res.day); return t >= l.dep - 1 && t - l.dep < 75 ? `<p class="warn">${T('Last one from here today: {t}', { t: hm(t) })}</p>` : ''; }
 // A link to a trip. A phone's own position is never shared: the nearest known stop stands in for it.
@@ -254,6 +254,7 @@ function render() {
   }
   const paint = [...(tilt && view.s > 60 ? LM : []), ...(fix ? [] : veh)].sort((a, b) => b.at[1] - a.at[1]); // far things first
   for (const o of paint) o.parts ? landmark(o) : body(o);
+  drawMe();
   queue.forEach(a => put(...a)); $('osm').hidden = !(base || flat || roadShown); $('osmr').hidden = !roadShown; $('osmv').hidden = !base;
 
 }
@@ -343,7 +344,7 @@ const pts = new Map(); let moved = 0, pinch = 0;
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]); moved = pts.size > 1 ? 99 : 0; pinch = 0; run = false; });
 cv.addEventListener('pointermove', e => {
   const o = pts.get(e.pointerId); if (!o) return; const n = [e.offsetX, e.offsetY];
-  if (pts.size === 1) { const a = un(...o), b = un(...n); moved += Math.hypot(n[0] - o[0], n[1] - o[1]); if (moved > 5) { view.x += a[0] - b[0]; view.y += a[1] - b[1]; ride = null; } }
+  if (pts.size === 1) { const a = un(...o), b = un(...n); moved += Math.hypot(n[0] - o[0], n[1] - o[1]); if (moved > 5) { view.x += a[0] - b[0]; view.y += a[1] - b[1]; ride = null; if (guide && !guide.free) { const g = guide; g.free = true; setTimeout(() => { g.free = false; }, 20000); } } }
   pts.set(e.pointerId, n); if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoom(d / pinch, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinch = d; } dirty = true;
 });
 const up = e => { const o = pts.get(e.pointerId); pts.delete(e.pointerId); pinch = 0; if (o && moved <= 5 && e.type === 'pointerup' && G) tap(...o); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -354,15 +355,80 @@ $('zi').onclick = () => step(1.6); $('zo').onclick = () => step(1 / 1.6); const 
 $('tilt').onclick = () => mode(tilt ? 0 : 1, streets); $('str').onclick = () => { mode(tilt, !streets); store.set('streets', streets); };
 $('str').setAttribute('aria-pressed', streets);
 $('str').hidden = $('loc').hidden = !HOSTED;
-$('loc').onclick = () => locate();
+// ---------- GPS: the position stays on this phone. Watched only while the app is on screen.
+let me = null, watch = 0, gpsWait = [], guide = null, wake = null;
+const FAR = 90; // km from the centre: outside this the trip data does not apply
+const gpsState = async () => { try { return (await navigator.permissions.query({ name: 'geolocation' })).state; } catch { return 'prompt'; } };
+function gpsOn(done) { // asks the phone for permission the first time; done(problem) once there is a first answer
+  if (!navigator.geolocation) return done && done('This browser cannot share a location.');
+  if (done) { if (me && Date.now() - me.t < 30000) return done(null); gpsWait.push(done); }
+  if (watch) return;
+  watch = navigator.geolocation.watchPosition(g => { me = { p: X.xy(g.coords.latitude, g.coords.longitude), acc: g.coords.accuracy, t: Date.now() }; dirty = true; askGPS(false); gpsWait.splice(0).forEach(f => f(null)); if (guide) follow(); },
+    e => { const lost = e.code !== 1; if (!lost) { gpsOff(); me = null; dirty = true; } gpsWait.splice(0).forEach(f => f(lost ? 'Could not find your location. Type a place instead.' : 'Location is blocked. Allow it in your browser settings, or type a place.')); if (guide) follow(); },
+    { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
+}
+function gpsOff() { if (watch) navigator.geolocation.clearWatch(watch); watch = 0; }
+document.addEventListener('visibilitychange', async () => { if (!HOSTED) return; if (document.hidden) { if (!guide) gpsOff(); } else { if (guide) { keepAwake(); gpsOff(); gpsOn(); } else if (await gpsState() === 'granted') gpsOn(); } });
+function askGPS(show) {
+  const b = $('gps'); b.hidden = !show; if (!show) return;
+  b.innerHTML = `<b>${T('Use your location?')}</b><p>${T('It shows where you are, plans trips from there and tells you when to get off. It stays on this phone.')}</p><div class="act"><button data-g="yes">${T('Allow location')}</button><button class="alt" data-g="no">${T('Not now')}</button></div>`;
+}
+$('gps').onclick = e => { const b = e.target.closest('[data-g]'); if (!b) return; askGPS(false); if (b.dataset.g === 'no') return store.set('nogps', 1); store.set('nogps', 0); locate(); };
+async function startGPS() { if (!HOSTED || !navigator.geolocation) return; const s = await gpsState(); if (s === 'granted') gpsOn(); else if (s === 'prompt' && !store.get('nogps', 0)) askGPS(true); }
+$('loc').onclick = () => { if (me && pick.from && pick.from.n === ME) { view.gx = me.p[0]; view.gy = me.p[1]; view.gs = Math.max(view.s, 260); ride = null; anim(); } locate(); };
 function locate(orElse) {
   const no = t => { if (orElse) { $('pop').hidden = true; orElse(); } else say(t); };
-  if (!navigator.geolocation) return no('This browser cannot share a location.'); say('Finding you…');
-  navigator.geolocation.getCurrentPosition(g => {
-    const p = X.xy(g.coords.latitude, g.coords.longitude); if (Math.hypot(...p) > 90) return no('You seem to be outside greater Kolkata, so nothing was filled in.');
-    $('pop').hidden = true; set('from', { n: ME, p }); tab(false); if (pick.to) go(); else { view.gx = p[0]; view.gy = p[1]; view.gs = 70; anim(); $('to').focus(); }
-  }, e => no(e.code === 1 ? 'Location is blocked. Allow it in your browser settings, or type a place.' : 'Could not find your location. Type a place instead.'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+  if (!me) say('Finding you…');
+  gpsOn(bad => { if (bad) return no(bad); if (Math.hypot(...me.p) > FAR) return no('You seem to be outside greater Kolkata, so nothing was filled in.');
+    $('pop').hidden = true; set('from', { n: ME, p: me.p }); tab(false); if (pick.to) go(); else { view.gx = me.p[0]; view.gy = me.p[1]; view.gs = 70; anim(); $('to').focus(); } });
 }
+function drawMe() {
+  if (!me) return; const q = pj(me.p); if (!q) return;
+  const r = Math.min(me.acc, 1500) / 1000; if (r * view.s > 12) { cx.beginPath(); for (let i = 0; i <= 28; i++) { const a = i / 28 * 2 * Math.PI, c = pj([me.p[0] + r * Math.cos(a), me.p[1] + r * Math.sin(a)]); if (c) i ? cx.lineTo(c[0], c[1]) : cx.moveTo(c[0], c[1]); } cx.fillStyle = '#1a73e826'; cx.fill(); }
+  cx.beginPath(); cx.arc(q[0], q[1], 11, 0, 7); cx.fillStyle = '#fff'; cx.fill(); cx.beginPath(); cx.arc(q[0], q[1], 7.5, 0, 7); cx.fillStyle = Date.now() - me.t > 45000 ? '#8a94a3' : '#1a73e8'; cx.fill();
+}
+
+// ---------- following a trip: which leg you are on, how many stops are left, when to get off
+async function keepAwake() { try { wake = await navigator.wakeLock.request('screen'); } catch { wake = null; } }
+function startTrip() { const j = res.list[Math.max(0, open)]; guide = { j, from: res.from, to: res.to, k: 0, i: j.L[0].walk ? 0 : j.L[0].bi, on: false, warned: -1 }; keepAwake(); gpsOn(); follow(); scrollTo(0, 0); $('side').scrollTop = 0; }
+function endTrip() { guide = null; if (wake) wake.release().catch(() => {}); wake = null; $('guide').hidden = true; document.body.classList.remove('going'); dirty = true; }
+const buzz = p => { try { navigator.vibrate?.(p); } catch {} };
+// Pure step: given the position, move the state forward. Kept apart so it can be tested.
+function advance(g, p, acc) {
+  const slack = s => (G.S[s].ap > 1 ? .45 : 'mr'.includes(G.S[s].m) ? .25 : .12) + Math.min(acc, 300) / 2000; // how close counts as "there", in km
+  for (let n = 0; n < 12 && g.k < g.j.L.length; n++) {
+    const l = g.j.L[g.k];
+    if (l.walk) { const end = l.to < 0 ? g.to.p : G.S[l.to].p; if (G.D(p, end) > (l.to < 0 ? .05 + Math.min(acc, 100) / 2000 : slack(l.to))) break; g.k++; const x = g.j.L[g.k]; if (x) { g.i = x.bi; g.on = false; } continue; }
+    const q = G.P[l.pi].q; let hit = -1, bd = Infinity;
+    for (let i = g.i; i <= l.ai; i++) { const d = G.D(p, G.S[q[i]].p); if (d < slack(q[i]) && d < bd) { bd = d; hit = i; } }
+    if (hit > g.i) { g.i = hit; g.on = true; }
+    else if (!g.on && g.i === l.bi) { const a = G.S[q[l.bi]].p, b = G.S[q[l.bi + 1]].p; if (G.D(p, a) > slack(q[l.bi]) * 1.6 && G.D(p, b) < G.D(a, b)) g.on = true; }
+    if (g.i < l.ai) break;
+    g.k++; const x = g.j.L[g.k]; if (x && !x.walk) { g.i = x.bi; g.on = false; }
+  }
+  return g;
+}
+function offTrack(g, p) { // far from every stop still ahead, and from the straight lines between them
+  const pts = [g.k ? null : g.from.p]; for (const l of g.j.L.slice(g.k)) { if (l.walk) pts.push(l.from >= 0 ? G.S[l.from].p : null, l.to >= 0 ? G.S[l.to].p : g.to.p); else for (let i = Math.max(l.bi, l === g.j.L[g.k] ? g.i - 1 : l.bi); i <= l.ai; i++) pts.push(G.S[G.P[l.pi].q[i]].p); }
+  const q = pts.filter(Boolean); let d = Infinity; q.forEach((a, i) => { d = Math.min(d, G.D(a, p)); const b = q[i + 1]; if (!b) return; const L = G.D(a, b) ** 2 || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L)); d = Math.min(d, G.D(p, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])); }); return d > 1.3 + Math.min(me ? me.acc : 0, 500) / 1000;
+}
+function follow() {
+  if (!guide) return; const g = guide, b = $('guide'), fresh = me && Date.now() - me.t < 45000; if (fresh) advance(g, me.p, me.acc);
+  document.body.classList.add('going'); b.hidden = false; const l = g.j.L[g.k]; let h, s = '', hot = false;
+  const m = p => { const d = me ? G.D(me.p, p) * X.WIND * 1000 : 0; return d < 1000 ? num(Math.round(d / 10) * 10) + (lang === 'bn' ? ' মিটার' : ' m') : num((d / 1000).toFixed(1)) + (lang === 'bn' ? ' কিমি' : ' km'); };
+  if (!l) { h = T('You have arrived'); s = esc(nm(g.to.n)); if (g.warned !== 'end') { g.warned = 'end'; buzz([200, 100, 200]); } }
+  else if (l.walk) { const e = l.to < 0 ? g.to : G.S[l.to]; h = T('Walk to {x}', { x: esc(nm(e.n)) }); if (fresh) s = T('{d} to go', { d: m(e.p) }); }
+  else { const q = G.P[l.pi].q, r = G.R[l.r], left = l.ai - g.i, end = esc(sname(q[l.ai])), v = esc(l.m === 'r' ? T('Train {n}', { n: l.no }) : lab(r));
+    if (!g.on) { h = T('Take {v} from {x}', { v, x: esc(sname(q[l.bi])) }); s = T('Towards {x}. Get off at {y}, {n} stops.', { x: esc(sname(q.at(-1))), y: end, n: num(left) }); }
+    else if (left <= 1) { hot = true; h = T('Get off next: {x}', { x: end }); s = fresh ? T('{d} to go', { d: m(G.S[q[l.ai]].p) }) : ''; if (g.warned !== g.k) { g.warned = g.k; buzz([400, 150, 400, 150, 400]); } }
+    else { h = T('{n} stops to {x}', { n: num(left), x: end }); s = T('Next: {x}', { x: esc(sname(q[g.i + 1])) }); } }
+  if (!fresh && l) s = T(l.m === 'm' ? 'No GPS signal, which is normal underground. Watch for the station name.' : 'Waiting for GPS…');
+  const lost = fresh && l && offTrack(g, me.p); if (lost) { hot = false; h = T('You seem to be off this route'); s = T('Plan again from where you are now?'); }
+  b.classList.toggle('hot', hot); b.innerHTML = `<div><b>${h}</b><p>${s}</p></div>${lost ? `<button data-go="again">${T('Plan again')}</button>` : ''}<button data-go="end">${T(l ? 'Stop' : 'Done')}</button>`;
+  if (fresh && !document.body.classList.contains('fix')) { view.gx = me.p[0]; view.gy = me.p[1]; view.gs = l && !l.walk && 'mr'.includes(l.m) ? 90 : 260; if (!g.free) anim(); }
+}
+$('guide').onclick = e => { const b = e.target.closest('[data-go]'); if (!b) return; const to = guide && guide.to; endTrip(); if (b.dataset.go === 'again') { set('from', { n: ME, p: me.p }); set('to', to); go(); startTrip(); } };
+setInterval(() => { if (guide) follow(); }, 15000);
 function say(t) { $('pop').hidden = false; $('pop').innerHTML = `<button class="x" aria-label="Close">×</button><h3>${esc(T(t))}</h3>`; }
 if (HOSTED && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 const ro = new ResizeObserver(() => { const r = $('mapbox').getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; if (gl) gl.resize(); cx.setTransform(d, 0, 0, d, 0, 0); dirty = true; if (res) fit(); }); ro.observe($('mapbox'));
@@ -399,7 +465,7 @@ async function start() {
   const seen = new Set(); G.P.forEach(p => { if ('mr'.includes(p.m)) for (let i = 1; i < p.q.length; i++) { const a = p.q[i - 1], b = p.q[i], k = p.m + Math.min(a, b) + '-' + Math.max(a, b); if (seen.has(k) || !G.sh[k.slice(1)]) continue; seen.add(k); const s = seg(a, b).p; lines.push({ m: p.m, p: s, b: bb(s), c: p.m === 'm' ? LINE[G.R[p.r].n.split(' ')[0]] : '' }); } });
   const BIG = new Set(['Kolkata', 'Howrah', 'Salt Lake', 'New Town', 'Barrackpore', 'Barasat', 'Baruipur', 'Serampore', 'Uluberia', 'Kalyani', 'Budge Budge']), MID = new Set(['Behala', 'Jadavpur', 'Gariahat', 'Ballygunge', 'Alipore', 'Tollygunge', 'Shyambazar', 'Dum Dum', 'Garia', 'Kasba', 'Tangra', 'Rajarhat', 'Bally', 'Santragachi', 'Shibpur', 'Sonarpur', 'Joka', 'Baranagar', 'Lake Town']), got = new Set();
   for (const p of places) { const n = p[0]; if (got.has(n) || !['Area', 'Town'].includes(p[3])) continue; const r = BIG.has(n) ? 6 : MID.has(n) ? 20 : p[1] > 22.4 && p[1] < 22.75 && p[2] > 88.25 && p[2] < 88.52 ? 85 : 999; if (r < 999) { got.add(n); areas.push({ n, p: X.xy(p[1], p[2]), r, big: r === 6 }); } } areas.sort((a, b) => a.r - b.r);
-  vehicles(); count(); setInterval(count, 3000); requestAnimationFrame(frame); startGL();
+  vehicles(); count(); setInterval(count, 3000); requestAnimationFrame(frame); startGL(); startGPS();
   const s = window.claude?.hot?.data, last = store.get('rec', [])[0], a = s?.from || last?.a, b = s?.to || last?.b;
   const lk = fromLink(); if (lk) { set('from', back(lk[0])); set('to', back(lk[1])); history.replaceState(null, '', location.pathname); return go(); }
   if ($('from').value || $('to').value) return go();
