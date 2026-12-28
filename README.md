@@ -36,7 +36,7 @@ When you change a file in `docs`, raise the version name at the top of `docs/sw.
 - Buses: 131 of 605 routes match WBTC's list. The rest are community-made. No timings are published, so bus and auto times are estimates from distance.
 - Stops: 1,185 bus stops had no position in the source and 8 more looked wrong. They are placed from their neighbours on each route and marked approximate.
 - Fares: rough.
-- Bengali: screens are fully translated. About 220 of the busiest stops and stations have Bengali names; the rest show in English. The wording needs a check by a native speaker.
+- Bengali: screens are fully translated. About 280 of the busiest stops and stations have Bengali names; the rest show in English. The wording needs a check by a native speaker.
 
 ## Licence and credits
 
