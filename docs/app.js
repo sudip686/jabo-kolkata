@@ -315,9 +315,10 @@ async function startGL() {
   try {
     warm(); await early; early = null; glDark = isDark();
     gl = new maplibregl.Map({ container: $('gl').firstElementChild, style: cityStyle(glDark), interactive: false, attributionControl: false, fadeDuration: 0, maxPitch: 70, pixelRatio: Math.min(2, devicePixelRatio || 1) / GLK, ...glCam() });
-    let got = false; const lost = () => { if (!got) { glOn = false; glFail = true; dirty = true; } }; // map server unreachable: use the drawn map
-    gl.on('data', e => { if (e.tile && e.tile.state === 'loaded') got = true; }); gl.on('error', lost);
-    gl.on('load', () => { if (glFail) return; glOn = true; dirty = true; $('mapbox').classList.add('gl'); gl.resize(); });
+    let got = 0; const lost = () => { if (!got) { glOn = false; glFail = true; dirty = true; } }; // map server unreachable: use the drawn map
+    const show = () => { if (glFail || glOn) return; glOn = true; dirty = true; $('mapbox').classList.add('gl'); gl.resize(); }; // as soon as a few pieces are in, without waiting for the farthest ones
+    gl.on('data', e => { if (e.tile && e.tile.state === 'loaded' && ++got === 4) setTimeout(show, 150); }); gl.on('error', lost);
+    gl.on('load', show);
     gl.on('webglcontextlost', () => { glOn = false; glFail = true; dirty = true; });
   } catch { early = null; glFail = true; dirty = true; }
 }
@@ -350,6 +351,7 @@ function pin(x, s) { const q = pj(x.p); if (!q) return; const [a, b] = q; cx.fil
 const shades = new Map(), shade = (c, k) => { const id = c + k; let o = shades.get(id); if (!o) { cx.save(); cx.fillStyle = c; const h = cx.fillStyle; cx.restore(); const n = h[0] === '#' ? [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) : h.match(/[\d.]+/g).slice(0, 3).map(Number); o = `rgb(${n.map(x => Math.round(k < 1 ? x * k : x + (255 - x) * (k - 1))).join()})`; shades.set(id, o); } return o; };
 const CAR = { r: [12, 20.8, 3.6, 4.2], m: [8, 19.5, 2.9, 3.8], t: [2, 8.5, 2.3, 3.4], f: [1, 26, 7, 5], b: [1, 11, 2.6, 3.2], n: [1, 8, 2.3, 2.9], a: [1, 3, 1.4, 1.8] };
 function body(v) {
+  if (v.foot) { const q = pj(v.at); if (!q) return; const x = q[0], y = q[1] - 20; cx.beginPath(); cx.ellipse(q[0], q[1], 9, 4, 0, 0, 7); cx.fillStyle = '#0b1a2240'; cx.fill(); cx.beginPath(); cx.arc(x, y, 18, 0, 7); cx.fillStyle = '#ffc61a'; cx.fill(); cx.strokeStyle = '#1b1503'; cx.lineWidth = 2.5; cx.stroke(); cx.save(); cx.translate(x - 13.5, y - 13.5); cx.scale(1.08, 1.08); cx.lineWidth = 2.4; cx.lineCap = 'round'; cx.stroke(new Path2D(ICON.w)); cx.restore(); return; } // on foot
   const [N, len, wide, tall] = CAR[v.m], c0 = pj(v.at); if (!c0 || !on(c0)) { v.sx = v.sy = undefined; return; }
   const s = view.s * c0[2], min = (ride === v.id ? 80 : 0) || { r: 30, m: 26, t: 15, f: 17, b: 58, n: 50, a: 30 }[v.m], total = Math.max(N * len / 1000, min / s), n = Math.max(v.m === 'r' ? 2 : 1, Math.min(N, Math.round(total * s / 15))) , k = N === 1 || view.s < 60 && !v.mine ? 1 : n, step = total / k; // never too small to see, true size close up
   const w = Math.max(wide / 2000, Math.min(step * .4, (v.mine || ride === v.id ? 8 : v.m === 'f' ? 4.2 : 3.6) / s)), h = Math.max(tall / 1000, w * (v.m === 'f' ? .9 : v.mine || ride === v.id ? 1.9 : 1.7)), z0 = h * .12, f = v.c0 || vcol(v), pick = ride === v.id || v.mine;
@@ -444,7 +446,7 @@ function fly(dt) {
   const u = tour; if (u.t > u.legs[u.k].ms) { u.t = 0; if (++u.k >= u.legs.length) { u.k--; u.hold = (u.hold || 0) + 1; return endTour(); } }
   const x = u.legs[u.k], e = Math.min(1, u.t / x.ms), z = x.km * (e < .5 ? 2 * e * e : 1 - 2 * (1 - e) ** 2) * .35 + x.km * e * .65, w = !!x.l.walk, m = w ? 'w' : x.l.m; u.t += dt;
   const p = at(x.g, z), q = at(x.g, Math.min(x.km, z + (w ? .08 : .35))), o = at(x.g, Math.max(0, z - (w ? .04 : .15))), head = Math.atan2(q[1] - o[1], q[0] - o[0]);
-  tour.car = w ? { at: p, g: x.g, L: z, m: 'a', c0: '#ffc61a', mine: true } : { at: p, g: x.g, L: z, m, c0: color(x.l).startsWith('var') ? col[m] : color(x.l), mine: true };
+  tour.car = w ? { at: p, g: x.g, L: z, m: 'a', foot: true, mine: true } : { at: p, g: x.g, L: z, m, c0: color(x.l).startsWith('var') ? col[m] : color(x.l), mine: true };
   const calm = rm.matches, nx = x.stops.find(s => s[0] > z + .01) || x.stops.at(-1), key = u.k + '-' + (nx ? nx[1] : 'w');
   if (!calm || key !== u.said) { view.gx = p[0] + Math.cos(head) * .1; view.gy = p[1] + Math.sin(head) * .1; view.gs = w ? 760 : 'bna'.includes(m) ? 560 : 430; view.ga = calm ? .9 : 1.04; if (!calm) view.gb = Math.PI / 2 - head; calm ? anim() : run = true; }
   if (key !== u.said) { u.said = key; const t = x.l.walk ? T('Walk to {x}', { x: esc(x.l.to < 0 ? nm(res.to.n) : sname(x.l.to)) }) : esc(lab(G.R[x.l.r])) + ' → ' + esc(sname(G.P[x.l.pi].q[x.l.ai])), off = nx && nx[1] === G.P[x.l.pi].q[x.l.ai];
