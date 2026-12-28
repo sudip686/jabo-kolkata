@@ -139,11 +139,11 @@ function showStop(x) {
 // ---------- map: everything drawn here comes from the dataset, no tile server
 const cv = $('map'), cx = cv.getContext('2d'); let W = 1, H = 1, tilt = 1, col = {}, areas = [], shapes = new Map(), lines = [], veh = [], ride = null, dirty = true;
 const view = { x: 0, y: 0, s: 34, gx: 0, gy: 0, gs: 34 };
-function css() { const p = document.createElement('i'); document.body.append(p); for (const k of ['land', 'water', 'ink', 'mute', 'bg', 'b', 'n', 'm', 'r', 'a', 'f', 't', 'line']) { p.style.color = `var(--${k})`; col[k] = getComputedStyle(p).color; } p.remove(); dirty = true; }
+function css() { const p = document.createElement('i'); document.body.append(p); for (const k of ['land', 'water', 'ink', 'mute', 'bg', 'b', 'n', 'm', 'r', 'a', 'f', 't', 'line']) { p.style.color = `var(--${k})`; col[k] = getComputedStyle(p).color; } p.remove(); dirty = true; if (typeof themeGL === 'function') themeGL(); }
 new MutationObserver(css).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', css);
-const A = () => tilt * .82; // tilt angle in radians
-function pj(p) { const x = (p[0] - view.x) * view.s, y = (p[1] - view.y) * view.s, a = A(), D = H * 1.5, den = D + y * Math.sin(a); if (den < D * .28) return null; const f = D / den; return [W / 2 + x * f, H * (.5 + .08 * tilt) - y * Math.cos(a) * f, f]; }
-function un(sx, sy) { const a = A(), D = H * 1.5, v = H * (.5 + .08 * tilt) - sy, y = v * D / (D * Math.cos(a) - v * Math.sin(a)), f = D / (D + y * Math.sin(a)); return [view.x + (sx - W / 2) / f / view.s, view.y + y / view.s]; }
+const A = () => tilt * .87; // tilt angle in radians; with D = 1.5 H below this is the same camera MapLibre uses, so both layers line up
+function pj(p) { const x = (p[0] - view.x) * view.s, y = (p[1] - view.y) * view.s, a = A(), D = H * 1.5, den = D + y * Math.sin(a); if (den < D * .28) return null; const f = D / den; return [W / 2 + x * f, H / 2 - y * Math.cos(a) * f, f]; }
+function un(sx, sy) { const a = A(), D = H * 1.5, v = H / 2 - sy, y = v * D / (D * Math.cos(a) - v * Math.sin(a)), f = D / (D + y * Math.sin(a)); return [view.x + (sx - W / 2) / f / view.s, view.y + y / view.s]; }
 function path(pts) { let on = false; for (const p of pts) { const q = pj(p); if (!q) { on = false; continue; } on ? cx.lineTo(q[0], q[1]) : cx.moveTo(q[0], q[1]); on = true; } }
 const vis = b => { const m = Math.max(W, H) / view.s * (tilt ? 2.4 : .8); return b[0] < view.x + m && b[2] > view.x - m && b[1] < view.y + m && b[3] > view.y - m; };
 const bb = p => [Math.min(...p.map(a => a[0])), Math.min(...p.map(a => a[1])), Math.max(...p.map(a => a[0])), Math.max(...p.map(a => a[1]))];
@@ -194,12 +194,13 @@ let queue = []; const text = (...a) => queue.push(a);
 function put(s, x, y, c, f, halo = true) { cx.font = f; const w = cx.measureText(s).width, b = [x - w / 2 - 3, y - 9, x + w / 2 + 3, y + 9]; if (taken.some(t => t[0] < b[2] && t[2] > b[0] && t[1] < b[3] && t[3] > b[1])) return false; taken.push(b); cx.textAlign = 'center'; cx.textBaseline = 'middle'; if (halo) { cx.strokeStyle = col.land; cx.lineWidth = 4; cx.lineJoin = 'round'; cx.strokeText(s, x, y); } cx.fillStyle = c; cx.fillText(s, x, y); return true; }
 const F = '"Anek Latin","Anek Bangla",sans-serif', on = q => q && q[0] > -40 && q[0] < W + 40 && q[1] > -20 && q[1] < H + 20;
 function render() {
-  if (!G || W < 2) return; roadShown = false; queue = []; taken = [[0, 0, 250, 66], [W - 74, 0, W, 180]]; cx.fillStyle = col.land; cx.fillRect(0, 0, W, H); cx.lineCap = cx.lineJoin = 'round';
-  if (streets) tiles();
-  if (!streets) { cx.strokeStyle = col.water; cx.lineWidth = Math.max(4, view.s * .55); cx.beginPath(); G.river.forEach(r => path(r)); cx.stroke();
+  if (!G || W < 2) return; roadShown = false; queue = []; taken = [[0, 0, 250, 66], [W - 74, 0, W, 180]]; const base = streets && glOn; $('gl').hidden = !base;
+  if (base) { cx.clearRect(0, 0, W, H); syncGL(); } else { cx.fillStyle = col.land; cx.fillRect(0, 0, W, H); } cx.lineCap = cx.lineJoin = 'round';
+  const flat = streets && glFail && !tilt; if (flat) tiles();
+  if (!base && !flat) { cx.strokeStyle = col.water; cx.lineWidth = Math.max(4, view.s * .55); cx.beginPath(); G.river.forEach(r => path(r)); cx.stroke();
   cx.lineWidth = Math.max(1, view.s * .035); cx.beginPath(); G.canal.forEach(r => path(r)); cx.stroke(); }
   const busy = (res && res.list[open]) || focusRoute !== null; cx.globalAlpha = busy ? .4 : 1;
-  cx.strokeStyle = col.r; cx.lineWidth = 1.6; cx.beginPath(); lines.forEach(l => { if (l.m === 'r' && vis(l.b)) path(l.p); }); cx.stroke();
+  cx.strokeStyle = col.r; cx.lineWidth = base ? 2.2 : 1.6; cx.beginPath(); lines.forEach(l => { if (l.m === 'r' && vis(l.b)) path(l.p); }); cx.stroke();
   for (const l of lines) if (l.m === 'm' && vis(l.b)) { cx.strokeStyle = l.c; cx.lineWidth = Math.min(7, 2.5 + view.s / 28); cx.beginPath(); path(l.p); cx.stroke(); }
   if (view.s > 75) for (const s of G.S) if (s.at.length && s.ap < 3 && 'bat'.includes(s.m)) { const q = pj(s.p); if (!on(q)) continue; cx.beginPath(); cx.arc(q[0], q[1], 3, 0, 7); s.ap > 1 ? (cx.strokeStyle = col.b, cx.lineWidth = 1.2, cx.stroke()) : (cx.fillStyle = col.b, cx.fill()); }
   cx.globalAlpha = 1;
@@ -215,15 +216,45 @@ function render() {
     for (const l of j.rides) for (const i of [l.bi, l.ai]) { const s = G.S[G.P[l.pi].q[i]], q = pj(s.p); if (on(q)) text(nm(s.n), q[0], q[1] + 17, col.ink, '600 14px ' + F); }
   } else if (here && $('tabF').getAttribute('aria-selected') === 'true' && focusRoute === null) pin(here, '');
   for (const s of G.S) if (s.m === 'm' && view.s > 26) { const q = pj(s.p); if (!on(q)) continue; if (!busy) dot(s.p, 3.6, col.ink); if (view.s > 48) text(nm(s.n), q[0], q[1] - 13, col.ink, '600 13px ' + F); }
-  if (!streets) for (const a of areas) { if (a.r > view.s) break; const q = pj(a.p); if (on(q) && (tilt === 0 || q[2] > .55)) text(nm(a.n), q[0], q[1], col.mute, (a.big ? '700 16px ' : '400 14px ') + F); }
+  if (!base && !flat) for (const a of areas) { if (a.r > view.s) break; const q = pj(a.p); if (on(q) && (tilt === 0 || q[2] > .55)) text(nm(a.n), q[0], q[1], col.mute, (a.big ? '700 16px ' : '400 14px ') + F); }
   if (view.s > 60) for (const s of G.S) if (s.m === 'r') { const q = pj(s.p); if (on(q)) { dot(s.p, 3, col.r); text(nm(s.n), q[0], q[1] + 13, col.ink, '400 13px ' + F); } }
   if (fix && fix.q[fix.i] !== undefined) { // where the neighbours are, so the right spot is easier to see
     const s = fix.q[fix.i], seen = new Set(); cx.strokeStyle = col.b; for (const [pi, i] of G.S[s].at) for (const j of [G.P[pi].q[i - 1], G.P[pi].q[i + 1]]) if (j !== undefined && !seen.has(j) && G.S[j].ap < 2) { seen.add(j); dot(G.S[j].p, 6, col.b); const q = pj(G.S[j].p); if (on(q)) text(sname(j), q[0], q[1] + 17, col.ink, '600 14px ' + F); }
   }
-  if (!fix) veh.sort((a, b) => b.at[1] - a.at[1]).forEach(v => body(v)); queue.forEach(a => put(...a)); $('osm').hidden = !(streets || roadShown);
+  if (!fix) veh.sort((a, b) => b.at[1] - a.at[1]).forEach(v => body(v)); queue.forEach(a => put(...a)); $('osm').hidden = !(base || flat || roadShown); $('osmr').hidden = !roadShown; $('osmv').hidden = !base;
 }
-// Street background: OpenStreetMap's own tiles, only in the hosted app and only when switched on.
-let streets = false; const tc = new Map();
+// Base map: MapLibre with OpenFreeMap vector tiles (streets, water, parks, 3D buildings). It sits under this canvas and
+// follows the same camera. Without network or WebGL the drawn map above is used, or plain OSM tiles when flat.
+let gl = null, glOn = false, glFail = false, glDark = null;
+const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches; };
+async function baseStyle(dark) {
+  const s = await fetch('https://tiles.openfreemap.org/styles/' + (dark ? 'dark' : 'liberty')).then(r => { if (!r.ok) throw r.status; return r.json(); });
+  const drop = /shield|one_way|oneway|transit_rail|railway_transit|boundary_disputed|natural_earth/; s.layers = s.layers.filter(l => !drop.test(l.id));
+  const set = (re, k, v) => s.layers.forEach(l => { if (re.test(l.id) && l.paint && k in l.paint) l.paint[k] = v; });
+  if (!dark) { set(/^background$/, 'background-color', '#f1f0ec'); set(/^water$/, 'fill-color', '#9ccbdc'); set(/^waterway/, 'line-color', '#9ccbdc'); set(/^(park|landcover_grass|landcover_wood)$/, 'fill-color', '#cbe3bd'); set(/^landuse_residential$/, 'fill-color', '#eceae4'); }
+  else { set(/^background$/, 'background-color', '#191c1f'); set(/^water$/, 'fill-color', '#1d4252'); }
+  for (const l of s.layers) if (/^poi_/.test(l.id)) { l.layout = { ...l.layout, visibility: 'none' }; } // shown only while placing stops
+  s.layers = s.layers.filter(l => l.type !== 'fill-extrusion' && l.id !== 'building');
+  const at = s.layers.findIndex(l => l.type === 'symbol'), h = ['coalesce', ['get', 'render_height'], 6], tone = dark ? ['#2b3036', '#3a4149', '#4d5661'] : ['#e4ded2', '#d9cfbd', '#c7b89f'];
+  s.layers.splice(at < 0 ? s.layers.length : at, 0, { id: 'b3d', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 13, paint: {
+    'fill-extrusion-color': ['interpolate', ['linear'], h, 0, tone[0], 20, tone[1], 80, tone[2]], 'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13, 0, 14.2, h], 'fill-extrusion-base': ['interpolate', ['linear'], ['zoom'], 13, 0, 14.2, ['coalesce', ['get', 'render_min_height'], 0]], 'fill-extrusion-opacity': dark ? .85 : .92 } });
+  s.light = { anchor: 'map', position: [1.4, 220, 40], intensity: dark ? .25 : .38, color: '#fff' }; return s;
+}
+const glCam = () => ({ center: ll([view.x, view.y]), zoom: Math.log2(102.7 * view.s * 360 / 512), pitch: A() * 180 / Math.PI, bearing: 0 });
+function syncGL() { const c = glCam(); gl.jumpTo(c); }
+async function startGL() {
+  if (!HOSTED) return; if (!navigator.onLine) { addEventListener('online', startGL, { once: true }); return; }
+  try {
+    if (!window.maplibregl) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/maplibre-gl.js'; s.onload = ok; s.onerror = no; document.head.append(s); });
+    glDark = isDark(); const style = await baseStyle(glDark);
+    gl = new maplibregl.Map({ container: 'gl', style, interactive: false, attributionControl: false, fadeDuration: 0, maxPitch: 60, pixelRatio: Math.min(2, devicePixelRatio || 1), ...glCam() });
+    gl.on('load', () => { glOn = true; dirty = true; $('mapbox').classList.add('gl'); gl.resize(); });
+    gl.on('webglcontextlost', () => { glOn = false; glFail = true; dirty = true; });
+  } catch { glFail = true; dirty = true; }
+}
+async function themeGL() { if (gl && isDark() !== glDark) { glDark = isDark(); try { gl.setStyle(await baseStyle(glDark)); } catch {} } }
+const poi = on => { if (glOn) for (const l of gl.getStyle().layers) if (/^poi_/.test(l.id)) gl.setLayoutProperty(l.id, 'visibility', on ? 'visible' : 'none'); };
+let streets = HOSTED && store.get('streets', true); const tc = new Map();
 function tiles() {
   const [w, n] = ll(un(0, 0)), [e, s] = ll(un(W, H)), z = Math.max(8, Math.min(18, Math.round(Math.log2(view.s * 40030 * Math.cos(22.57 * Math.PI / 180) / 256)))), N = 2 ** z;
   const tx = lo => (lo + 180) / 360 * N, ty = la => (1 - Math.asinh(Math.tan(la * Math.PI / 180)) / Math.PI) / 2 * N, lo = x => x / N * 360 - 180, la = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / N))) * 180 / Math.PI;
@@ -241,7 +272,7 @@ function body(v) { // a small extruded box lying along its track
   if (h) for (let i = 0; i < 4; i++) { const p = q[i], r = q[(i + 1) % 4]; if (r[0] < p[0] === false && p[0] === r[0]) continue; poly([p, r, [r[0], r[1] - h], [p[0], p[1] - h]], f); poly([p, r, [r[0], r[1] - h], [p[0], p[1] - h]], '#0006'); }
   const top = q.map(p => [p[0], p[1] - h]); poly(top, f); cx.strokeStyle = ride === v.id ? '#ffc61a' : col.bg; cx.lineWidth = ride === v.id ? 3 : 1.2; cx.lineJoin = 'round'; cx.stroke();
 }
-function fitPts(p) { if (!p.length) return; const b = bb(p), w = Math.max(.8, b[2] - b[0]), h = Math.max(.8, b[3] - b[1]); view.gx = (b[0] + b[2]) / 2; view.gy = (b[1] + b[3]) / 2 + h * .04 * tilt; view.gs = Math.min(130, Math.max(5, Math.min(W * .72 / w, (H - 110) * (tilt ? .9 : .8) / h))); ride = null; $('pop').hidden = true; anim(); }
+function fitPts(p) { if (!p.length) return; const b = bb(p), w = Math.max(.8, b[2] - b[0]), h = Math.max(.8, b[3] - b[1]); view.gx = (b[0] + b[2]) / 2; view.gy = (b[1] + b[3]) / 2; view.gs = Math.min(130, Math.max(5, Math.min(W * .72 / w, (H - 110) * (tilt ? 1 : .8) / h))); ride = null; $('pop').hidden = true; anim(); }
 function fit() { const j = res && res.list[open]; if (res) fitPts([res.from.p, res.to.p, ...(j ? j.rides.flatMap(legPts) : [])]); }
 let run = false; function anim() { if (rm.matches) { view.x = view.gx; view.y = view.gy; view.s = view.gs; dirty = true; return; } run = true; }
 let lastV = 0; function frame(t) {
@@ -270,7 +301,8 @@ const up = e => { const o = pts.get(e.pointerId); pts.delete(e.pointerId); pinch
 function zoom(k, x, y) { const a = un(x, y); view.s = Math.min(1600, Math.max(4, view.s * k)); const b = un(x, y); view.x += a[0] - b[0]; view.y += a[1] - b[1]; view.gs = view.s; view.gx = view.x; view.gy = view.y; run = false; dirty = true; }
 cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0016), e.offsetX, e.offsetY); }, { passive: false });
 $('zi').onclick = () => zoom(1.5, W / 2, H / 2); $('zo').onclick = () => zoom(1 / 1.5, W / 2, H / 2); const mode = (t, s) => { tilt = t; streets = s; $('tilt').setAttribute('aria-pressed', !!t); $('str').setAttribute('aria-pressed', s); dirty = true; };
-$('tilt').onclick = () => mode(tilt ? 0 : 1, false); $('str').onclick = () => mode(streets ? 1 : 0, !streets); // tiles are flat, so streets and 3D take turns
+$('tilt').onclick = () => mode(tilt ? 0 : 1, streets); $('str').onclick = () => { mode(tilt, !streets); store.set('streets', streets); };
+$('str').setAttribute('aria-pressed', streets);
 $('str').hidden = $('loc').hidden = !HOSTED;
 $('loc').onclick = () => {
   if (!navigator.geolocation) return say('This browser cannot share a location.'); say('Finding you…');
@@ -281,15 +313,15 @@ $('loc').onclick = () => {
 };
 function say(t) { $('pop').hidden = false; $('pop').innerHTML = `<button class="x" aria-label="Close">×</button><h3>${esc(T(t))}</h3>`; }
 if (HOSTED && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-const ro = new ResizeObserver(() => { const r = $('mapbox').getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; cx.setTransform(d, 0, 0, d, 0, 0); dirty = true; if (res) fit(); }); ro.observe($('mapbox'));
+const ro = new ResizeObserver(() => { const r = $('mapbox').getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; if (gl) gl.resize(); cx.setTransform(d, 0, 0, d, 0, 0); dirty = true; if (res) fit(); }); ro.observe($('mapbox'));
 
 // ---------- placing stops: people who know the city put approximate stops where they belong
 let fix = null, fixes = store.get('fixes', {}), sent = store.get('sent', {});
 const unsent = () => Object.keys(fixes).filter(n => !sent[n]);
 function fixQueue() { const u = new Map(); G.P.forEach(p => { if ('bn'.includes(p.m)) new Set(p.q).forEach(s => u.set(s, (u.get(s) || 0) + 1)); }); return [...u].filter(([s]) => G.S[s].ap > 1 && !fixes[G.S[s].n]).sort((a, b) => b[1] - a[1]).map(x => x[0]); }
 function between(s) { let best = null; for (const [pi, i] of G.S[s].at) { const p = G.P[pi]; if (!'bn'.includes(p.m)) continue; const a = p.q[i - 1], b = p.q[i + 1], v = (a !== undefined && G.S[a].ap < 2) + (b !== undefined && G.S[b].ap < 2); if (!best || v > best.v) best = { v, a, b, r: G.R[p.r].n }; } return best; }
-function startFix(s) { const q = fixQueue(); if (s !== undefined) { if (q.includes(s)) q.splice(q.indexOf(s), 1); q.unshift(s); } fix = { q, i: 0 }; res = null; focusRoute = null; ride = null; document.body.classList.add('fix'); mode(0, true); showFix(); }
-function endFix() { fix = null; document.body.classList.remove('fix'); $('pop').hidden = true; mode(1, false); view.gx = view.gy = 0; view.gs = 34; anim(); $('tabF').onclick(); }
+function startFix(s) { const q = fixQueue(); if (s !== undefined) { if (q.includes(s)) q.splice(q.indexOf(s), 1); q.unshift(s); } fix = { q, i: 0 }; res = null; focusRoute = null; ride = null; document.body.classList.add('fix'); mode(0, true); poi(true); showFix(); }
+function endFix() { fix = null; document.body.classList.remove('fix'); $('pop').hidden = true; poi(false); mode(1, store.get('streets', true)); view.gx = view.gy = 0; view.gs = 34; anim(); $('tabF').onclick(); }
 function showFix() {
   const s = fix.q[fix.i], P = $('pop'), n = unsent().length; P.hidden = false;
   if (s === undefined) { P.innerHTML = `<h3>${T('That was the last one. Thank you.')}</h3><div class="act"><button data-f="end">${T('Finish')}</button></div>`; return; }
@@ -315,7 +347,7 @@ async function start() {
   const seen = new Set(); G.P.forEach(p => { if ('mr'.includes(p.m)) for (let i = 1; i < p.q.length; i++) { const a = p.q[i - 1], b = p.q[i], k = p.m + Math.min(a, b) + '-' + Math.max(a, b); if (seen.has(k) || !G.sh[k.slice(1)]) continue; seen.add(k); const s = seg(a, b).p; lines.push({ m: p.m, p: s, b: bb(s), c: p.m === 'm' ? LINE[G.R[p.r].n.split(' ')[0]] : '' }); } });
   const BIG = new Set(['Kolkata', 'Howrah', 'Salt Lake', 'New Town', 'Barrackpore', 'Barasat', 'Baruipur', 'Serampore', 'Uluberia', 'Kalyani', 'Budge Budge']), MID = new Set(['Behala', 'Jadavpur', 'Gariahat', 'Ballygunge', 'Alipore', 'Tollygunge', 'Shyambazar', 'Dum Dum', 'Garia', 'Kasba', 'Tangra', 'Rajarhat', 'Bally', 'Santragachi', 'Shibpur', 'Sonarpur', 'Joka', 'Baranagar', 'Lake Town']), got = new Set();
   for (const p of places) { const n = p[0]; if (got.has(n) || !['Area', 'Town'].includes(p[3])) continue; const r = BIG.has(n) ? 6 : MID.has(n) ? 20 : p[1] > 22.4 && p[1] < 22.75 && p[2] > 88.25 && p[2] < 88.52 ? 85 : 999; if (r < 999) { got.add(n); areas.push({ n, p: X.xy(p[1], p[2]), r, big: r === 6 }); } } areas.sort((a, b) => a.r - b.r);
-  vehicles(); count(); setInterval(count, 3000); requestAnimationFrame(frame);
+  vehicles(); count(); setInterval(count, 3000); requestAnimationFrame(frame); startGL();
   const s = window.claude?.hot?.data, last = store.get('rec', [])[0], a = s?.from || last?.a, b = s?.to || last?.b;
   if ($('from').value || $('to').value) return go();
   if (a && b) { set('from', back(a)); set('to', back(b)); } else { set('from', X.find(items, 'Garia', 1)[0]); set('to', X.find(items, 'Sector V', 1)[0]); } go();

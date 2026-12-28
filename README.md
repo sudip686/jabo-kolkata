@@ -2,7 +2,7 @@
 
 A free trip planner and moving map for public transport in Kolkata: bus, minibus, metro, local train, ferry, tram and auto. It is a proof of concept, not an official service.
 
-Everything runs in the browser. There is no server of its own, no account and no paid key. Two free public services add to the map when online: OpenStreetMap tiles (only when streets are switched on) and the FOSSGIS routing server (road lines for the bus trip on screen, at most one request a second). Both are for light use, so a busy app would need its own.
+Everything runs in the browser. There is no server of its own, no account and no paid key. Two free public services add to the map when online: OpenFreeMap vector tiles for streets and 3D buildings and the FOSSGIS routing server (road lines for the bus trip on screen, at most one request a second). OpenFreeMap has no request limit; the routing server is for light use only, so a busy app would need its own. Building heights come from OpenStreetMap and many in Kolkata are not mapped, so most blocks show a default height. `docs/vendor` holds MapLibre GL JS 5.24.2 with its licence.
 
 ## Run it
 
@@ -28,14 +28,14 @@ node --test
 - `data/stop_fixes.csv`: hand-checked stop positions, applied by the build
 - `scripts/build_data.py`: rebuilds those two files from the source dataset
 
-When you change a file in `docs`, raise the version number in both `docs/sw.js` (`jabo-v5`) and the script tags in `docs/index.html` (`?v=5`). A test checks that they agree.
+When you change a file in `docs`, raise the version number in both `docs/sw.js` (`jabo-v6`) and the script tags in `docs/index.html` (`?v=6`). A test checks that they agree.
 
 ## How far to trust it
 
 - Metro: official hours and intervals.
 - Local trains: community copy of the timetable, not checked against the railway's own.
 - Buses: 131 of 605 routes match WBTC's list. The rest are community-made. No timings are published, so bus and auto times are estimates: straight distance between stops, times 1.45 for the road (from a small sample of city routes), at 15 km/h for buses and 18 km/h for autos.
-- Stops: 1,185 bus stops had no position in the source and 8 more looked wrong. 69 have since been matched by hand. The rest are placed from their neighbours on each route; 1,073 are marked approximate in the app.
+- Stops: 1,185 bus stops had no position in the source and 8 more looked wrong. 69 have been matched to other spellings or landmarks, 23 read off named road crossings on the street map, and about 40 suburban ones set from the post office of the same name (typically within 1 km, so still marked approximate). The rest are placed from their neighbours on each route; 1,052 are marked approximate in the app.
 - Fares: rough.
 - Bengali: screens are fully translated. About 280 of the busiest stops and stations have Bengali names; the rest show in English. The wording needs a check by a native speaker.
 
@@ -47,6 +47,6 @@ Positions sent this way must be your own knowledge, or read off the OpenStreetMa
 
 ## Licence and credits
 
-The data in `docs/network.json` and `docs/places.json` is adapted from [calcutta-transport](https://github.com/arkodeepg/calcutta-transport), © OpenStreetMap contributors and the sources in [DATA-CREDITS.md](DATA-CREDITS.md). It is under the [Open Database License 1.0](LICENSE-DATA), and adapted versions must stay under it.
+The data in `docs/network.json` and `docs/places.json` is adapted from [calcutta-transport](https://github.com/arkodeepg/calcutta-transport), © OpenStreetMap contributors and the sources in [DATA-CREDITS.md](DATA-CREDITS.md). Some stop positions come from the All India Pincode Directory (Department of Posts, data.gov.in, Government Open Data License - India). The data is under the [Open Database License 1.0](LICENSE-DATA), and adapted versions must stay under it.
 
 No licence has been chosen for the code yet.

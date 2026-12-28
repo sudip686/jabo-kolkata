@@ -64,12 +64,12 @@ def est(sid):
   if one:
     o=min(one);return pos[o[1]],None,o[1]
   return None
-# Hand-checked positions. basis "name": same place under another spelling; "local": someone who knows the stop placed it.
+# Hand-checked positions. basis "name": same place under another spelling; "map": crossing or landmark read off the street map; "postoffice": the post office of that name, usually within 1 km, so still marked approximate; "local": someone who knows the stop placed it.
 import os
 FIX={x['stop_name']:x for x in csv.DictReader(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../data/stop_fixes.csv'),encoding='utf-8'))};fixed={}
 for s,x in B.items():
-  if x['stop_name'] in FIX:
-    f=FIX[x['stop_name']];pos[s]=K(float(f['lat']),float(f['lon']));fixed[s]=0 if f['basis']=='local' else 1
+  if x['stop_name'] in FIX and (s not in pos or FIX[x['stop_name']]['basis']=='local'):
+    f=FIX[x['stop_name']];pos[s]=K(float(f['lat']),float(f['lon']));fixed[s]={'local':0,'postoffice':2}.get(f['basis'],1)
 print('hand-checked',len(fixed),'unknown names',set(FIX)-{x['stop_name'] for x in B.values()})
 how=C.Counter();new={}
 for s,x in B.items():
