@@ -95,7 +95,7 @@ function go() {
   if (!G) return; focusRoute = null;
   for (const id of ['from', 'to']) if (!pick[id] && $(id).value.trim()) { const x = look($(id).value, 1)[0]; if (x) set(id, x); else { res = null; $('out').innerHTML = `<p class="note">${T('<b>No match for “{q}”.</b> Try a nearby landmark, or tap the place on the map.', { q: esc($(id).value) })}</p>`; return; } }
   if (!pick.from || !pick.to) return;
-  const c = clock(); res = X.plan(G, pick.from, pick.to, c.t, c.day, modes); res.day = c.day; if (!res.list.length) { const n = X.plan(G, pick.from, pick.to, 330, (c.day + 1) % 7, modes); if (n.list.length) res = Object.assign(n, { next: true, day: (c.day + 1) % 7 }); } res.from = pick.from; res.to = pick.to; open = 0;
+  const c = clock(); res = X.plan(G, pick.from, pick.to, c.t, c.day, modes); res.day = c.day; if (!res.list.length) { const n = X.plan(G, pick.from, pick.to, 330, (c.day + 1) % 7, modes); if (n.list.length) res = Object.assign(n, { next: true, day: (c.day + 1) % 7 }); } res.from = pick.from; res.to = pick.to; res.t ??= c.t; open = 0;
   const key = x => ({ n: x.n, p: x.p }), r = { a: key(pick.from), b: key(pick.to) }, old = store.get('rec', []).filter(o => o.a.n !== r.a.n || o.b.n !== r.b.n); if (r.a.n !== ME && r.b.n !== ME) store.set('rec', [r, ...old].slice(0, 6)); recents(); draw(); fit();
 }
 const same = (o, r) => o.a.n === r.a.n && o.b.n === r.b.n;
@@ -118,15 +118,27 @@ const back = o => { const m = items.find(x => x.n === o.n && Math.hypot(x.p[0] -
 $('rec').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.install) { const e = installer; installer = null; if (e) e.prompt(); return recents(); } if (b.dataset.p) return store.get(b.dataset.p, null) ? goTo(b.dataset.p) : askPlace(b.dataset.p); const [x, y] = b.dataset.r ? JSON.parse(b.dataset.r) : (o => [o.a, o.b])(store.get('saved', [])[b.dataset.s]); set('from', back(x)); set('to', back(y)); go(); };
 $('out').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x; if (x === 'star') return star(); if (x === 'share') return share(b); if (x === 'start') return startTrip(); if (x === 'edit-home' || x === 'edit-work') return askPlace(x.slice(5)); if (x !== 'cancel') { store.set(x, null); recents(); } res ? draw() : go(); });
 const range = j => { const e = j.rides.reduce((a, l) => a + ('bna'.includes(l.m) ? l.arr - l.dep : 0), 0), m = j.end - j.leave; return e > 6 ? span(m, Math.ceil((m + e * .35) / 5) * 5) : dur(m); };
+const SORTS = { best: 'Best', fast: 'Fastest', few: 'Fewest changes', walk: 'Least walking', cheap: 'Cheapest' };
+let sort = 'best', notices = [];
+function ordered() { // the usual pick is a varied set; the others rank everything reasonable
+  if (sort === 'best' || !res.all) return res.list; const f = { fast: j => j.end, few: j => j.rides.length * 1000 + j.end - res.t, walk: j => j.walk * 100 + (j.end - res.t) / 10, cheap: j => (j.fare.sum + j.fare.auto * 15) * 100 + j.end - res.t }[sort];
+  return [...res.all].sort((a, b) => f(a) - f(b)).slice(0, 4);
+}
+const notice = r => notices.filter(n => n.line === r.n).map(n => `<p class="warn">${esc(n[lang] || n.en)}</p>`).join('');
+function women(l, al) { // free travel on state-run buses for women who live in West Bengal, since June 2026
+  if (!'bn'.includes(l.m)) return ''; const r = G.R[l.r]; if (r.gov) return `<p>${T('State-run bus: free for women residents of West Bengal. Carry photo ID.')}</p>`; const g = al.filter(x => x.gov).slice(0, 5); return g.length ? `<p>${T('Free for women on the state-run ones: {x}. Carry photo ID.', { x: esc(g.map(x => x.n).join(', ')) })}</p>` : ''; }
 function draw() {
-  const L = res.list, o = [];
+  const L = res.show = ordered(), o = [];
+  if (res.list.length > 1) o.push(`<div class="srt" role="group" aria-label="${T('Sort')}">${Object.entries(SORTS).map(([k, v]) => `<button data-sort="${k}" aria-pressed="${k === sort}">${T(v)}</button>`).join('')}</div>`);
+  const by = notices.filter(n => [res.from, res.to].some(x => (x.stops || []).some(s => G.S[s].at.some(([p]) => G.R[G.P[p].r].n === n.line)))); // a change on a line at either end matters even when another way is suggested
+  for (const n of by) o.push(`<p class="note"><b>${T(n.line)}:</b> ${esc(n[lang] || n.en)}</p>`);
   if (res.foot) o.push(`<p class="note">${T('<b>Walk it: about {d}.</b>', { d: dur(res.foot) })}</p>`);
   if (res.next) o.push(`<p class="note">${T('<b>Nothing more tonight that we know of.</b> These are the first options tomorrow morning.')}</p>`);
   if (!L.length) o.push(`<p class="note">${T('<b>Nothing found for this time.</b> ')}${T(modes.length < 7 ? 'Some transport types are switched off. Turn them on under Choose transport.' : 'Services may have stopped for the night. Try “Leave at” with a daytime time.')}</p>`);
   L.forEach((j, i) => {
     const f = j.fare, tot = j.end - j.leave;
     o.push(`<article class="opt"><button data-o="${i}" aria-expanded="${i === open}"><div class="top"><span class="dur">${range(j)}</span><span class="when">${T('{t} start', { t: hm(j.leave) })}</span><span class="fare">${f.sum ? T('about ₹{n}', { n: num(f.sum) }) : ''}${f.auto ? T(f.sum ? ' + auto' : 'Auto fare') : ''}</span></div>
-<div class="strip">${j.L.map(l => l.walk ? `<i class="w" style="flex:${l.walk / tot}" title="${T('Walk')}"></i>` : `<i style="--c:${color(l)};flex:${(l.arr - l.dep) / tot}">${esc(lab(G.R[l.r]))}</i>`).join('')}</div>
+<div class="strip">${j.L.map(l => l.walk ? `<i class="w" style="flex:${l.walk / tot}" title="${T('Walk')}"></i>` : `<i style="--c:${color(l)};flex:${(l.arr - l.dep) / tot}">${esc(lab(G.R[l.r]).replace(/ (Line|লাইন)$/, ''))}</i>`).join('')}</div>
 <div class="tag ${j.est ? 'est' : 'ok'}">${T(j.est ? (j.rides.some(l => 'mr'.includes(l.m)) ? 'Part timetable, part estimate' : 'Estimated, no published times') : 'From the timetable')} · ${T(j.rides.length === 1 ? 'no changes' : j.rides.length === 2 ? '1 change' : '{n} changes', { n: num(j.rides.length - 1) })} · ${j.walk < 1 ? T('no walking') : T('walk {n} min', { n: num(Math.round(j.walk)) })}</div></button>${i === open ? steps(j) : ''}</article>`);
   });
   const sv = store.get('saved', []).some(s => same(s, { a: cover(res.from) || res.from, b: cover(res.to) || res.to })), ed = ['home', 'work'].filter(k => store.get(k, null));
@@ -141,7 +153,7 @@ function steps(j) {
     const plate = l.m === 'r' ? `<span class="plate" style="--c:${color(l)}">${T('Train {n}', { n: esc(l.no) })}</span>` : `<button class="plate" data-r="${l.r}" style="--c:${color(l)}">${esc(l.m === 'a' || l.m === 'f' || l.m === 't' ? T(NAME[l.m]) + ': ' + r.l : T(r.n))}</button>`;
     const freq = l.m === 'r' ? '' : l.m === 'm' || l.m === 'f' || l.m === 't' ? T('Every {n} min or so. ', { n: num(Math.round(l.h)) }) : T('No published times. ');
     h.push(`<li style="--c:${color(l)}"><time>${est ? '~' : ''}${hm(l.dep)}</time><b>${esc(sname(a))}</b><div>${plate}${al.slice(0, 7).map(x => `<button class="plate alt" data-r="${G.R.indexOf(x)}">${esc(x.n)}</button>`).join('')}${al.length > 7 ? `<span class="plate alt">${T('+{n} more', { n: num(al.length - 7) })}</span>` : ''}</div>
-<p>${al.length ? T('Any of these will do. ') : ''}${freq}${T(n > 1 ? 'Towards {x}, {n} stops, {d}.' : 'Towards {x}, {n} stop, {d}.', { x: esc(sname(q[q.length - 1])), n: num(n), d: dur(l.arr - l.dep) })}</p>${lastNote(l)}${ap ? `<p class="warn">${T(G.S[a].near ? 'Stop position is approximate, shown near {x}. Ask locally for the exact spot.' : 'Stop position is approximate. Ask locally for the exact spot.', { x: esc(nm(G.S[a].near)) })}</p>` : ''}${'bn'.includes(l.m) && !r.ok ? `<p>${T('Route from a community list, not confirmed by WBTC.')}</p>` : ''}</li>`);
+<p>${al.length ? T('Any of these will do. ') : ''}${freq}${T(n > 1 ? 'Towards {x}, {n} stops, {d}.' : 'Towards {x}, {n} stop, {d}.', { x: esc(sname(q[q.length - 1])), n: num(n), d: dur(l.arr - l.dep) })}</p>${lastNote(l)}${ap ? `<p class="warn">${T(G.S[a].near ? 'Stop position is approximate, shown near {x}. Ask locally for the exact spot.' : 'Stop position is approximate. Ask locally for the exact spot.', { x: esc(nm(G.S[a].near)) })}</p>` : ''}${'bn'.includes(l.m) && !r.ok ? `<p>${T('Route from a community list, not confirmed by WBTC.')}</p>` : ''}${women(l, al)}${notice(r)}</li>`);
     const nx = j.L[i + 1]; if (nx && nx.walk) h.push(`<li style="--c:${color(l)}"><time>${est ? '~' : ''}${hm(l.arr)}</time>${T('<b>Get off at {x}</b>', { x: esc(sname(b)) })}</li>`);
   });
   h.push(`<li><time>~${hm(j.end)}</time><b>${esc(nm(res.to.n))}</b></li>`); return `${HOSTED && !res.next ? `<div class="act pad"><button data-x="start">${T('Start trip')}</button></div>` : ''}<ol class="steps">${h.join('')}</ol>${HOSTED ? `<p class="note"><a href="${esc(report(j))}" target="_blank" rel="noopener">${T('Report a mistake in this trip')}</a></p>` : ''}`;
@@ -152,7 +164,7 @@ const cover = x => { if (x.n !== ME) return x; const n = G.near(x.p, 5).find(([s
 const linkTo = (a, b) => { const f = x => { const [lo, la] = ll(x.p); return `${x.n}@${la.toFixed(5)},${lo.toFixed(5)}`; }; return location.origin + location.pathname + '#' + new URLSearchParams({ from: f(a), to: f(b) }); };
 function fromLink() { const q = new URLSearchParams(location.hash.slice(1)), g = k => { const m = (q.get(k) || '').match(/^(.{1,80})@(-?[\d.]+),(-?[\d.]+)$/); if (!m) return null; const p = X.xy(+m[2], +m[3]); return p.every(Number.isFinite) && Math.hypot(...p) < 300 ? { n: m[1], p } : null; }, a = g('from'), b = g('to'); return a && b ? [a, b] : null; }
 async function share(btn) {
-  const a = cover(res.from), b = cover(res.to), j = res.list[Math.max(0, open)]; if (!a || !b) return;
+  const a = cover(res.from), b = cover(res.to), j = (res.show || res.list)[Math.max(0, open)]; if (!a || !b) return;
   const text = `${nm(a.n)} → ${nm(b.n)}: ${range(j)}\n` + j.rides.map(l => `${lab(G.R[l.r])}${l.no ? ' ' + l.no : ''}: ${sname(G.P[l.pi].q[l.bi])} → ${sname(G.P[l.pi].q[l.ai])}`).join('\n'), url = linkTo(a, b);
   try { if (navigator.share) await navigator.share({ title: 'Jabo Kolkata', text, url }); else { await navigator.clipboard.writeText(text + '\n' + url); btn.textContent = T('Copied'); } } catch { /* closed without sharing */ }
 }
@@ -162,6 +174,7 @@ function report(j) { // opens a prefilled GitHub issue; a phone's exact position
   return `${REPO}/issues/new?title=${encodeURIComponent('Wrong trip: ' + t)}&body=${encodeURIComponent(b)}`;
 }
 $('out').onclick = e => {
+  const so = e.target.closest('[data-sort]'); if (so) { sort = so.dataset.sort; open = 0; draw(); fit(); return; }
   const r = e.target.closest('[data-r]'), o = e.target.closest('[data-o]'), s = e.target.closest('[data-s]'), a = e.target.closest('[data-end]');
   if (r) showRoute(+r.dataset.r); else if (o) { const i = +o.dataset.o; open = open === i ? -1 : i; draw(); if (open >= 0) fit(); }
   else if (s) { const i = +s.dataset.s; showStop(items.find(x => x.stops && x.stops.includes(i))); } else if (a) { set(a.dataset.end, here); tab(false); pick.from && pick.to ? go() : $(pick.from ? 'to' : 'from').focus(); }
@@ -222,7 +235,7 @@ async function askRoad(key, v) {
     roads.set(key, thin(c, .00007).map(p => [+p[0].toFixed(5), +p[1].toFixed(5)])); if (roads.size > 40) roads.delete(roads.keys().next().value); store.set('roads', Object.fromEntries(roads)); dirty = true;
   } catch { /* no network or a busy server: straight lines stay */ }
 }
-function wanted(key) { const has = (pi, a, b) => { const q = G.P[pi].q.slice(a, b + 1); return key === q.filter((s, i) => G.S[s].ap < 2 && s !== q[i - 1]).map(s => G.S[s].la + ',' + G.S[s].lo).join(';'); }; if (focusRoute !== null) { const pi = G.P.findIndex(p => p.r === focusRoute); return has(pi, 0, G.P[pi].q.length - 1); } const j = res && res.list[open]; return !!j && j.rides.some(l => has(l.pi, l.bi, l.ai)); }
+function wanted(key) { const has = (pi, a, b) => { const q = G.P[pi].q.slice(a, b + 1); return key === q.filter((s, i) => G.S[s].ap < 2 && s !== q[i - 1]).map(s => G.S[s].la + ',' + G.S[s].lo).join(';'); }; if (focusRoute !== null) { const pi = G.P.findIndex(p => p.r === focusRoute); return has(pi, 0, G.P[pi].q.length - 1); } const j = res && (res.show || res.list)[open]; return !!j && j.rides.some(l => has(l.pi, l.bi, l.ai)); }
 
 function where(p, c, base, t) { const e = t - base; if (e < 0 || e > c.at(-1)) return null; let i = 1; while (i < c.length - 1 && c[i] < e) i++; const u = Math.min(1, Math.max(0, (e - c[i - 1]) / ((c[i] - c[i - 1]) || 1))); return [along(seg(p.q[i - 1], p.q[i]), u), i]; }
 function vehicles() { // where each scheduled train, metro, ferry and tram should be right now
@@ -244,13 +257,13 @@ function render() {
   const flat = streets && glFail && !tilt; if (flat) tiles();
   if (!base && !flat) { cx.strokeStyle = col.water; cx.lineWidth = Math.max(4, view.s * .55); cx.beginPath(); G.river.forEach(r => path(r)); cx.stroke();
   cx.lineWidth = Math.max(1, view.s * .035); cx.beginPath(); G.canal.forEach(r => path(r)); cx.stroke(); }
-  const busy = (res && res.list[open]) || focusRoute !== null; cx.globalAlpha = busy ? .4 : 1;
+  const busy = (res && (res.show || res.list)[open]) || focusRoute !== null; cx.globalAlpha = busy ? .4 : 1;
   cx.strokeStyle = col.r; cx.lineWidth = base ? 2.2 : 1.6; cx.beginPath(); lines.forEach(l => { if (l.m === 'r' && vis(l.b)) path(l.p); }); cx.stroke();
   for (const l of lines) if (l.m === 'm' && vis(l.b)) { cx.strokeStyle = l.c; cx.lineWidth = Math.min(7, 2.5 + view.s / 28); cx.beginPath(); path(l.p); cx.stroke(); }
   if (view.s > 75) for (const s of G.S) if (s.at.length && s.ap < 3 && 'bat'.includes(s.m)) { const q = pj(s.p); if (!on(q)) continue; cx.beginPath(); cx.arc(q[0], q[1], 3, 0, 7); s.ap > 1 ? (cx.strokeStyle = col.b, cx.lineWidth = 1.2, cx.stroke()) : (cx.fillStyle = col.b, cx.fill()); }
   cx.globalAlpha = 1;
   if (focusRoute !== null) { const p = G.P.find(p => p.r === focusRoute); cx.strokeStyle = p.m === 'm' ? LINE[G.R[p.r].n.split(' ')[0]] : col[p.m]; cx.lineWidth = 5; cx.beginPath(); { const rd = roadPts(G.P.indexOf(p), 0, p.q.length - 1); if (rd) path(rd); else for (let i = 1; i < p.q.length; i++) path(seg(p.q[i - 1], p.q[i]).p); } cx.stroke(); for (const s of p.q) dot(G.S[s].p, 4.5, cx.strokeStyle, G.S[s].ap > 1); }
-  const j = res && res.list[open];
+  const j = res && (res.show || res.list)[open];
   if (j) {
     let last = res.from.p;
     for (const l of j.L) {
@@ -336,7 +349,7 @@ function body(v) { // a small extruded box lying along its track
   const top = q.map(p => [p[0], p[1] - h]); poly(top, f); cx.strokeStyle = ride === v.id ? '#ffc61a' : col.bg; cx.lineWidth = ride === v.id ? 3 : 1.2; cx.lineJoin = 'round'; cx.stroke();
 }
 function fitPts(p) { if (!p.length) return; const b = bb(p), w = Math.max(.8, b[2] - b[0]), h = Math.max(.8, b[3] - b[1]); view.gx = (b[0] + b[2]) / 2; view.gy = (b[1] + b[3]) / 2; view.gs = Math.min(130, Math.max(5, Math.min(W * .72 / w, (H - 110) * (tilt ? 1 : .8) / h))); ride = null; $('pop').hidden = true; anim(); }
-function fit() { const j = res && res.list[open]; if (res) fitPts([res.from.p, res.to.p, ...(j ? j.rides.flatMap(legPts) : [])]); }
+function fit() { const j = res && (res.show || res.list)[open]; if (res) fitPts([res.from.p, res.to.p, ...(j ? j.rides.flatMap(legPts) : [])]); }
 let run = false; function anim() { if (rm.matches) { view.x = view.gx; view.y = view.gy; view.s = view.gs; dirty = true; return; } run = true; }
 let lastV = 0, lastT = 0; function frame(t) {
   const dt = Math.min(120, t - lastT); lastT = t;
@@ -404,8 +417,12 @@ function drawMe() {
 
 // ---------- following a trip: which leg you are on, how many stops are left, when to get off
 async function keepAwake() { try { wake = await navigator.wakeLock.request('screen'); } catch { wake = null; } }
-function startTrip() { const j = res.list[Math.max(0, open)]; guide = { j, from: res.from, to: res.to, k: 0, i: j.L[0].walk ? 0 : j.L[0].bi, on: false, warned: -1 }; keepAwake(); gpsOn(); follow(); scrollTo(0, 0); $('side').scrollTop = 0; }
+function startTrip() { const j = (res.show || res.list)[Math.max(0, open)]; guide = { j, from: res.from, to: res.to, k: 0, i: j.L[0].walk ? 0 : j.L[0].bi, on: false, warned: -1 }; keepAwake(); gpsOn(); follow(); scrollTo(0, 0); $('side').scrollTop = 0; }
 function endTrip() { const got = guide && guide.learned; guide = null; if (got) setTimeout(() => thanks(got), 50); if (wake) wake.release().catch(() => {}); wake = null; $('guide').hidden = true; document.body.classList.remove('going'); dirty = true; }
+let voice = store.get('voice', 0), spoken = '';
+function speakUp(t) { // spoken only when switched on, and only when the message changes
+  if (!voice || t === spoken || !window.speechSynthesis) return; spoken = t; const u = new SpeechSynthesisUtterance(t), want = lang === 'bn' ? 'bn' : 'en', v = speechSynthesis.getVoices().filter(v => v.lang.startsWith(want)); u.lang = lang === 'bn' ? 'bn-IN' : 'en-IN'; u.voice = v.find(x => /IN/.test(x.lang)) || v[0] || null; speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
 const buzz = p => { try { navigator.vibrate?.(p); } catch {} };
 // Pure step: given the position, move the state forward. Kept apart so it can be tested.
 function advance(g, p, acc) {
@@ -455,10 +472,10 @@ function follow() {
     else { h = T('{n} stops to {x}', { n: num(left), x: end }); s = T('Next: {x}', { x: esc(sname(q[g.i + 1])) }); } }
   if (!fresh && l) s = T(l.m === 'm' ? 'No GPS signal, which is normal underground. Watch for the station name.' : 'Waiting for GPS…');
   const lost = fresh && l && offTrack(g, me.p); if (lost) { hot = false; h = T('You seem to be off this route'); s = T('Plan again from where you are now?'); }
-  b.classList.toggle('hot', hot); b.innerHTML = `<div><b>${h}</b><p>${s}</p></div>${lost ? `<button data-go="again">${T('Plan again')}</button>` : ''}<button data-go="end">${T(l ? 'Stop' : 'Done')}</button>`;
+  b.classList.toggle('hot', hot); if (lost || !l || hot || (l && (l.walk || !g.on))) speakUp(h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&')); b.innerHTML = `<div><b>${h}</b><p>${s}</p></div><button data-go="voice" aria-pressed="${!!voice}">${T(voice ? 'Voice on' : 'Voice off')}</button>${lost ? `<button data-go="again">${T('Plan again')}</button>` : ''}<button data-go="end">${T(l ? 'Stop' : 'Done')}</button>`;
   if (fresh && !document.body.classList.contains('fix')) { view.gx = me.p[0]; view.gy = me.p[1]; view.gs = l && !l.walk && 'mr'.includes(l.m) ? 90 : 260; if (!g.free) anim(); }
 }
-$('guide').onclick = e => { const b = e.target.closest('[data-go]'); if (!b) return; const to = guide && guide.to; endTrip(); if (b.dataset.go === 'again') { set('from', { n: ME, p: me.p }); set('to', to); go(); startTrip(); } };
+$('guide').onclick = e => { const b = e.target.closest('[data-go]'); if (!b) return; if (b.dataset.go === 'voice') { voice = voice ? 0 : 1; store.set('voice', voice); spoken = ''; if (!voice) window.speechSynthesis?.cancel(); return follow(); } const to = guide && guide.to; endTrip(); if (b.dataset.go === 'again') { set('from', { n: ME, p: me.p }); set('to', to); go(); startTrip(); } };
 setInterval(() => { if (guide) follow(); }, 15000);
 function say(t) { $('pop').hidden = false; $('pop').innerHTML = `<button class="x" aria-label="Close">×</button><h3>${esc(T(t))}</h3>`; }
 if (HOSTED && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -492,7 +509,8 @@ async function start() {
   try { [net, places] = await Promise.all(['network.json', 'places.json'].map(f => fetch(f + V).then(r => { if (!r.ok) throw r.status; return r.json(); }))); }
   catch { $('load').textContent = 'The route data did not load. Check your connection and reload.'; return; }
   { for (const n in fixes) { const d = s => Math.hypot(s[1] - fixes[n][0], s[2] - fixes[n][1]), s = net.stops.filter(s => s[3] === 'b' && s[0] === n).sort((a, b) => d(a) - d(b))[0]; if (s) { [s[1], s[2]] = fixes[n]; s[4] = 0; } } } // this phone's own fixes count at once
-  G = X.load(net); pace(); G.river = net.river.map(pairs); G.canal = net.canal.map(pairs); items = X.index(G, places);
+  G = X.load(net); pace();
+  try { const s = await fetch('service.json' + V, { cache: 'no-cache' }).then(r => r.json()); notices = X.changes(G, s.notices, new Date(Date.now() + 330 * 6e4).toISOString().slice(0, 10)); } catch { /* the normal timetable stands */ } G.river = net.river.map(pairs); G.canal = net.canal.map(pairs); items = X.index(G, places);
   const seen = new Set(); G.P.forEach(p => { if ('mr'.includes(p.m)) for (let i = 1; i < p.q.length; i++) { const a = p.q[i - 1], b = p.q[i], k = p.m + Math.min(a, b) + '-' + Math.max(a, b); if (seen.has(k) || !G.sh[k.slice(1)]) continue; seen.add(k); const s = seg(a, b).p; lines.push({ m: p.m, p: s, b: bb(s), c: p.m === 'm' ? LINE[G.R[p.r].n.split(' ')[0]] : '' }); } });
   const BIG = new Set(['Kolkata', 'Howrah', 'Salt Lake', 'New Town', 'Barrackpore', 'Barasat', 'Baruipur', 'Serampore', 'Uluberia', 'Kalyani', 'Budge Budge']), MID = new Set(['Behala', 'Jadavpur', 'Gariahat', 'Ballygunge', 'Alipore', 'Tollygunge', 'Shyambazar', 'Dum Dum', 'Garia', 'Kasba', 'Tangra', 'Rajarhat', 'Bally', 'Santragachi', 'Shibpur', 'Sonarpur', 'Joka', 'Baranagar', 'Lake Town']), got = new Set();
   for (const p of places) { const n = p[0]; if (got.has(n) || !['Area', 'Town'].includes(p[3])) continue; const r = BIG.has(n) ? 6 : MID.has(n) ? 20 : p[1] > 22.4 && p[1] < 22.75 && p[2] > 88.25 && p[2] < 88.52 ? 85 : 999; if (r < 999) { got.add(n); areas.push({ n, p: X.xy(p[1], p[2]), r, big: r === 6 }); } } areas.sort((a, b) => a.r - b.r);

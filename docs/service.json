@@ -1,0 +1,15 @@
+{
+  "checked": "2026-12-28",
+  "notices": [
+    {
+      "line": "Orange Line",
+      "start": "2026-10-13",
+      "end": null,
+      "en": "Shorter hours for now: about 8:40 am to 8:18 pm, Monday to Friday, while the new section is tested.",
+      "bn": "আপাতত কম সময় চলছে: সোম থেকে শুক্র, সকাল ৮:৪০ থেকে রাত ৮:১৮ পর্যন্ত। নতুন অংশের পরীক্ষা চলছে।",
+      "hours": { "Kavi Subhash": ["08:40", "19:30"], "Beleghata": ["09:10", "19:55"] },
+      "source": "https://www.millenniumpost.in/bengal/orange-line-timings-changed-from-today-679552",
+      "note": "Opening and closing times are as announced. The last departure from each end is worked out from the usual 23 to 25 minute pattern."
+    }
+  ]
+}

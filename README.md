@@ -31,7 +31,11 @@ node --test
 
 `python3 tests/phone_check.py` runs the app at phone size in Chrome, including offline (its first lines say how).
 
-When you change a file in `docs`, raise the version number in both `docs/sw.js` (`jabo-v13`) and the script tags in `docs/index.html` (`?v=13`). A test checks that they agree.
+When you change a file in `docs`, raise the version number in both `docs/sw.js` (`jabo-v14`) and the script tags in `docs/index.html` (`?v=14`). A test checks that they agree.
+
+## When a timetable changes
+
+Edit `docs/service.json`. Each notice has a line, dates, a message in English and Bengali, and optionally the first and last departure from each end. The app reads it at every start, so no rebuild or version change is needed. Give an `end` date when one is known, and update `checked`.
 
 ## GPS
 

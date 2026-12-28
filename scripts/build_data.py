@@ -145,7 +145,7 @@ def cum(q,v,lo=.5):
 mn=lambda t:int(t[:2])*60+int(t[3:5])
 mode={'bus':'b','minibus':'n'}
 for r in rd('bus/routes.csv'):
-  ri=len(routes);routes.append([r['route_name'],r['origin']+' – '+r['destination'],mode.get(r['mode'],'b'),1 if 'wbtc_routes' in r['source_id'] else 0,'AC' if re.match(r'^(AC|EB)',r['route_name']) else ''])
+  ri=len(routes);routes.append([r['route_name'],r['origin']+' – '+r['destination'],mode.get(r['mode'],'b'),1 if 'wbtc_routes' in r['source_id'] else 0,'AC' if re.match(r'^(AC|EB)',r['route_name']) else '',1 if r['operator']=='WBTC' else 0])
   for d in'01':
     q=dedup([ix[s] for s in Q.get((r['route_id'],d),[]) if s in ix])
     if len(q)>1:pats.append([ri,q,cum(q,15),[[127,360,1260,15,15]]])

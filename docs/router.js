@@ -10,7 +10,7 @@
 
   function load(net) {
     const S = net.stops.map(s => ({ n: s[0], la: s[1], lo: s[2], m: s[3], ap: s[4], near: s[5], p: xy(s[1], s[2]), k: norm(s[0]), at: [] }));
-    const R = net.routes.map(r => ({ n: r[0], l: r[1], m: r[2], ok: r[3], ac: r[4] }));
+    const R = net.routes.map(r => ({ n: r[0], l: r[1], m: r[2], ok: r[3], ac: r[4], gov: r[5] }));
     const P = net.pats.map((p, i) => { p[1].forEach((s, j) => S[s].at.push([i, j])); return { r: p[0], q: p[1], c: p[2], w: p[3], t: p[4], m: R[p[0]].m }; });
     const river = [];
     net.river.forEach(v => { for (let i = 0; i + 3 < v.length; i += 2) river.push([xy(v[i], v[i + 1]), xy(v[i + 2], v[i + 3])]); });
@@ -107,6 +107,13 @@
     return { sum, auto };
   }
 
+  // Temporary timetable changes (docs/service.json): shorter hours are clipped onto the normal ones.
+  function changes(G, notices, today) {
+    const on = notices.filter(n => n.start <= today && (!n.end || today <= n.end)), mn = t => +t.slice(0, 2) * 60 + +t.slice(3);
+    for (const n of on) if (n.hours) for (const p of G.P) { const h = p.w && G.R[p.r].n === n.line && n.hours[G.S[p.q[0]].n]; if (!h) continue; p.w = p.w.map(w => [w[0], Math.max(w[1], mn(h[0])), Math.min(w[2], mn(h[1])), w[3], w[4]]).filter(w => w[1] <= w[2]); }
+    return on;
+  }
+
   // Last departure of the day for the same ride, over every timetabled pattern that covers it.
   function last(G, l, day) {
     const { S, P } = G, p = P[l.pi], a = p.q[l.bi], b = p.q[l.ai]; let t = -1;
@@ -129,7 +136,7 @@
     for (const pass of [1, 0]) for (const j of all) if (res.length < 4 && !res.includes(j) && j.cost < all[0].cost * 1.7 + 15 && (!pass || !res.some(x => sig(x) === sig(j)))) res.push(j);
     res.sort((a, b) => a.cost - b.cost);
     const d = G.D(from.p, to.p), foot = d < 2.5 && !G.wet(from.p, to.p) ? walkMin(d) : 0;
-    res.forEach(j => { j.fare = fare(G, j); }); return { list: res, foot };
+    res.forEach(j => { j.fare = fare(G, j); }); all.forEach(j => { j.fare ??= fare(G, j); }); return { list: res, all: all.filter(j => j.cost < all[0].cost * 2 + 20), foot };
   }
 
   // Name search over stops and landmarks.
@@ -156,5 +163,5 @@
     }
     return o.sort((a, b) => b[0] - a[0]).slice(0, lim).map(x => x[1]);
   }
-  root.Router = { load, plan, index, find, also, last, board, norm, skel, xy, legKm, walkMin, WIND };
+  root.Router = { load, plan, index, find, also, last, changes, board, norm, skel, xy, legKm, walkMin, WIND };
 })(typeof window === 'undefined' ? globalThis : window);
