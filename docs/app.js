@@ -232,7 +232,7 @@ async function baseStyle(dark) {
   const drop = /shield|one_way|oneway|transit_rail|railway_transit|boundary_disputed|natural_earth/; s.layers = s.layers.filter(l => !drop.test(l.id));
   const set = (re, k, v) => s.layers.forEach(l => { if (re.test(l.id) && l.paint && k in l.paint) l.paint[k] = v; });
   if (!dark) { set(/^background$/, 'background-color', '#f1f0ec'); set(/^water$/, 'fill-color', '#9ccbdc'); set(/^waterway/, 'line-color', '#9ccbdc'); set(/^(park|landcover_grass|landcover_wood)$/, 'fill-color', '#cbe3bd'); set(/^landuse_residential$/, 'fill-color', '#eceae4'); }
-  else { set(/^background$/, 'background-color', '#191c1f'); set(/^water$/, 'fill-color', '#1d4252'); }
+  else { set(/^background$/, 'background-color', '#191c1f'); set(/^water$/, 'fill-color', '#1d4252'); set(/^highway_(minor|path)/, 'line-color', '#30363d'); set(/^highway_(major|motorway)_(inner|subtle)/, 'line-color', '#4a525c'); }
   for (const l of s.layers) if (/^poi_/.test(l.id)) { l.layout = { ...l.layout, visibility: 'none' }; } // shown only while placing stops
   s.layers = s.layers.filter(l => l.type !== 'fill-extrusion' && l.id !== 'building');
   const at = s.layers.findIndex(l => l.type === 'symbol'), h = ['coalesce', ['get', 'render_height'], 6], tone = dark ? ['#2b3036', '#3a4149', '#4d5661'] : ['#e4ded2', '#d9cfbd', '#c7b89f'];
@@ -275,10 +275,11 @@ function body(v) { // a small extruded box lying along its track
 function fitPts(p) { if (!p.length) return; const b = bb(p), w = Math.max(.8, b[2] - b[0]), h = Math.max(.8, b[3] - b[1]); view.gx = (b[0] + b[2]) / 2; view.gy = (b[1] + b[3]) / 2; view.gs = Math.min(130, Math.max(5, Math.min(W * .72 / w, (H - 110) * (tilt ? 1 : .8) / h))); ride = null; $('pop').hidden = true; anim(); }
 function fit() { const j = res && res.list[open]; if (res) fitPts([res.from.p, res.to.p, ...(j ? j.rides.flatMap(legPts) : [])]); }
 let run = false; function anim() { if (rm.matches) { view.x = view.gx; view.y = view.gy; view.s = view.gs; dirty = true; return; } run = true; }
-let lastV = 0; function frame(t) {
+let lastV = 0, lastT = 0; function frame(t) {
+  const dt = Math.min(120, t - lastT); lastT = t;
   requestAnimationFrame(frame); if (!G) return;
   if (t - lastV > (ride ? 60 : 250)) { lastV = t; vehicles(); dirty = true; if (ride) { const v = veh.find(v => v.id === ride); if (v) { view.gx = v.at[0]; view.gy = v.at[1]; view.gs = Math.max(view.gs, 80); run = true; if (t % 1000 < 80) popVeh(v); } else { ride = null; $('pop').hidden = true; } } }
-  if (run) { const k = .14; view.x += (view.gx - view.x) * k; view.y += (view.gy - view.y) * k; view.s += (view.gs - view.s) * k; if (Math.abs(view.gx - view.x) * view.s < .3 && Math.abs(view.gy - view.y) * view.s < .3 && Math.abs(view.gs / view.s - 1) < .002) run = false; dirty = true; }
+  if (run) { const k = 1 - Math.exp(-dt / 110); view.x += (view.gx - view.x) * k; view.y += (view.gy - view.y) * k; view.s += (view.gs - view.s) * k; if (Math.abs(view.gx - view.x) * view.s < .3 && Math.abs(view.gy - view.y) * view.s < .3 && Math.abs(view.gs / view.s - 1) < .002) run = false; dirty = true; }
   if (dirty) { dirty = false; render(); }
 }
 function count() { const c = {}; veh.forEach(v => c[v.m] = (c[v.m] || 0) + 1); $('live').innerHTML = `<b>${T('{n} trains running', { n: num((c.r || 0) + (c.m || 0)) })}</b><br>${T('{r} local, {m} metro. By timetable, not GPS', { r: num(c.r || 0), m: num(c.m || 0) })}`; }
@@ -300,7 +301,8 @@ cv.addEventListener('pointermove', e => {
 const up = e => { const o = pts.get(e.pointerId); pts.delete(e.pointerId); pinch = 0; if (o && moved <= 5 && e.type === 'pointerup' && G) tap(...o); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 function zoom(k, x, y) { const a = un(x, y); view.s = Math.min(1600, Math.max(4, view.s * k)); const b = un(x, y); view.x += a[0] - b[0]; view.y += a[1] - b[1]; view.gs = view.s; view.gx = view.x; view.gy = view.y; run = false; dirty = true; }
 cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0016), e.offsetX, e.offsetY); }, { passive: false });
-$('zi').onclick = () => zoom(1.5, W / 2, H / 2); $('zo').onclick = () => zoom(1 / 1.5, W / 2, H / 2); const mode = (t, s) => { tilt = t; streets = s; $('tilt').setAttribute('aria-pressed', !!t); $('str').setAttribute('aria-pressed', s); dirty = true; };
+const step = k => { if (!run) { view.gx = view.x; view.gy = view.y; view.gs = view.s; } view.gs = Math.min(1600, Math.max(4, view.gs * k)); anim(); }; // keeps any glide already under way
+$('zi').onclick = () => step(1.6); $('zo').onclick = () => step(1 / 1.6); const mode = (t, s) => { tilt = t; streets = s; $('tilt').setAttribute('aria-pressed', !!t); $('str').setAttribute('aria-pressed', s); dirty = true; };
 $('tilt').onclick = () => mode(tilt ? 0 : 1, streets); $('str').onclick = () => { mode(tilt, !streets); store.set('streets', streets); };
 $('str').setAttribute('aria-pressed', streets);
 $('str').hidden = $('loc').hidden = !HOSTED;
