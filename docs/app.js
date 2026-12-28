@@ -7,7 +7,7 @@ let lang = 'en';
 const T = (s, v) => ((lang === 'bn' && BN.ui[s]) || s).replace(/\{(\w+)\}/g, (m, k) => v && k in v ? v[k] : m), num = n => lang === 'bn' ? BN.digits(n) : String(n);
 const nm = n => lang === 'bn' ? BN.ui[n === 'My location' ? n : ''] || BN.name(n) : n; // place name in the chosen language
 const hm = t => { t = Math.round(t); const h = Math.floor(t / 60) % 24; if (lang === 'bn') return (h < 4 ? 'রাত' : h < 6 ? 'ভোর' : h < 12 ? 'সকাল' : h < 16 ? 'দুপুর' : h < 18 ? 'বিকেল' : h < 20 ? 'সন্ধে' : 'রাত') + ' ' + num((h % 12 || 12) + ':' + String(t % 60).padStart(2, '0')); return (h % 12 || 12) + ':' + String(t % 60).padStart(2, '0') + (h < 12 ? ' am' : ' pm'); };
-const span = (a, b) => lang === 'bn' ? (b < 60 ? num(Math.round(a) + '–' + b) + ' মিনিট' : dur(a).replace(' মিনিট', '') + ' – ' + dur(b)) : b < 60 ? `${Math.round(a)}–${b} min` : `${dur(a).replace(' min', '')} – ${dur(b)}`;
+const span = (a, b) => lang === 'bn' ? (b < 60 ? num(Math.round(a) + '–' + b) + ' মিনিট' : (b % 60 ? dur(a).replace(' মিনিট', '') : dur(a)) + ' – ' + dur(b)) : b < 60 ? `${Math.round(a)}–${b} min` : `${b % 60 ? dur(a).replace(' min', '') : dur(a)} – ${dur(b)}`;
 const dur = m => { m = Math.max(1, Math.round(m)); if (lang === 'bn') return num(m < 60 ? m + ' মিনিট' : Math.floor(m / 60) + ' ঘণ্টা' + (m % 60 ? ' ' + m % 60 + ' মিনিট' : '')); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60 ? m % 60 + ' min' : ''); };
 const ist = () => { const d = new Date(Date.now() + 330 * 6e4); return { day: (d.getUTCDay() + 6) % 7, t: d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60 }; };
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('jabo.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('jabo.' + k, JSON.stringify(v)); } catch {} } };
@@ -69,9 +69,9 @@ function speak(l, quiet) {
   if (!$('gps').hidden) askGPS(true); if (guide) follow(); recents(); count(); dirty = true; if (res) draw(); else if (focusRoute !== null) showRoute(focusRoute); else if (near) me && showNear(); else if ($('findf').hidden === false) here && here.stops ? showStop(here) : $('tabF').onclick();
 }
 $('lang').onclick = () => speak(lang === 'bn' ? 'en' : 'bn');
-$('when').onchange = () => { const at = $('when').value === 'at', n = ist(); $('day').hidden = $('time').hidden = !at; if (at && !$('time').value) { $('day').value = n.day; $('time').value = String(Math.floor(n.t / 60)).padStart(2, 0) + ':' + String(Math.floor(n.t % 60)).padStart(2, 0); } go(); };
+$('when').onchange = () => { const w = $('when').value, at = w !== 'now', n = ist(); $('day').hidden = $('time').hidden = !at; if (at && !$('time').value) { const t = w === 'by' ? Math.ceil((n.t + 60) / 15) * 15 : n.t; $('day').value = (n.day + (t >= 1440)) % 7; $('time').value = String(Math.floor(t / 60) % 24).padStart(2, 0) + ':' + String(Math.floor(t % 60)).padStart(2, 0); } go(); };
 $('day').onchange = $('time').onchange = () => go();
-const clock = () => { if ($('when').value === 'at' && $('time').value) { const [h, m] = $('time').value.split(':'); return { day: +$('day').value, t: h * 60 + +m }; } return ist(); };
+const clock = () => { if ($('when').value !== 'now' && $('time').value) { const [h, m] = $('time').value.split(':'); return { day: +$('day').value, t: h * 60 + +m }; } return ist(); };
 function tab(f) { near = false; $('tabN').setAttribute('aria-selected', false); $('tabT').setAttribute('aria-selected', !f); $('tabF').setAttribute('aria-selected', f); $('trip').hidden = f; $('findf').hidden = !f; $('rec').hidden = f; }
 let near = false;
 $('tabN').onclick = () => { // stops within walking distance of where the phone is
@@ -95,7 +95,11 @@ function go() {
   if (!G) return; focusRoute = null;
   for (const id of ['from', 'to']) if (!pick[id] && $(id).value.trim()) { const x = look($(id).value, 1)[0]; if (x) set(id, x); else { res = null; $('out').innerHTML = `<p class="note">${T('<b>No match for “{q}”.</b> Try a nearby landmark, or tap the place on the map.', { q: esc($(id).value) })}</p>`; return; } }
   if (!pick.from || !pick.to) return;
-  const c = clock(); res = X.plan(G, pick.from, pick.to, c.t, c.day, modes); res.day = c.day; if (!res.list.length) { const n = X.plan(G, pick.from, pick.to, 330, (c.day + 1) % 7, modes); if (n.list.length) res = Object.assign(n, { next: true, day: (c.day + 1) % 7 }); } res.from = pick.from; res.to = pick.to; res.t ??= c.t; open = 0;
+  const c = clock(), n0 = ist(), by = $('when').value === 'by' && $('time').value ? c.t : 0, soon = by && c.day === n0.day && by >= n0.t; let miss = false;
+  if (by) { res = X.planBy(G, pick.from, pick.to, by, c.day, modes, soon ? n0.t - 1 : -1); if (soon && !res.list.length) { miss = true; c.t = n0.t; } }
+  if (!by || miss) res = X.plan(G, pick.from, pick.to, c.t, c.day, modes);
+  res.day = c.day; if (by) { if (miss) res.miss = by; else res.by = by; } if (!by) res.live = $('when').value === 'now'; res.made = Date.now();
+  if (!res.list.length && !by) { const n = X.plan(G, pick.from, pick.to, 330, (c.day + 1) % 7, modes); if (n.list.length) res = Object.assign(n, { next: true, day: (c.day + 1) % 7 }); } res.from = pick.from; res.to = pick.to; res.t ??= c.t; open = 0;
   const key = x => ({ n: x.n, p: x.p }), r = { a: key(pick.from), b: key(pick.to) }, old = store.get('rec', []).filter(o => o.a.n !== r.a.n || o.b.n !== r.b.n); if (r.a.n !== ME && r.b.n !== ME) store.set('rec', [r, ...old].slice(0, 6)); recents(); draw(); fit();
 }
 const same = (o, r) => o.a.n === r.a.n && o.b.n === r.b.n;
@@ -116,14 +120,15 @@ function askPlace(k) { // small form for choosing Home or Work
 const star = () => { const f = cover(res.from), t = cover(res.to); if (!f || !t) return; const r = { a: { n: f.n, p: f.p }, b: { n: t.n, p: t.p } }, s = store.get('saved', []), on = s.some(o => same(o, r)); store.set('saved', on ? s.filter(o => !same(o, r)) : [...s, r].slice(-8)); recents(); draw(); };
 const back = o => { const m = items.find(x => x.n === o.n && Math.hypot(x.p[0] - o.p[0], x.p[1] - o.p[1]) < .3); return m || { n: o.n, p: o.p }; };
 $('rec').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.install) { const e = installer; installer = null; if (e) e.prompt(); return recents(); } if (b.dataset.p) return store.get(b.dataset.p, null) ? goTo(b.dataset.p) : askPlace(b.dataset.p); const [x, y] = b.dataset.r ? JSON.parse(b.dataset.r) : (o => [o.a, o.b])(store.get('saved', [])[b.dataset.s]); set('from', back(x)); set('to', back(y)); go(); };
-$('out').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x; if (x === 'star') return star(); if (x === 'share') return share(b); if (x === 'start') return startTrip(); if (x === 'tour') return startTour(); if (x === 'edit-home' || x === 'edit-work') return askPlace(x.slice(5)); if (x !== 'cancel') { store.set(x, null); recents(); } res ? draw() : go(); });
+$('out').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x; if (x === 'star') return star(); if (x === 'share') return share(b); if (x === 'start') return startTrip(); if (x === 'tour') return startTour(); if (x === 'again') return go(); if (x === 'cal') return calendar(); if (x === 'edit-home' || x === 'edit-work') return askPlace(x.slice(5)); if (x !== 'cancel') { store.set(x, null); recents(); } res ? draw() : go(); });
 const ICON = { b: 'M3 6h17a1 1 0 0 1 1 1v10H3zM3 11h18M9 6v5M15 6v5', n: 'M4 8h11l5 4v5H4zM4 12h16M10 8v4', m: 'M5 20V10a7 6 0 0 1 14 0v10M5 14h14M9 17.500h.01M15 17.500h.01M5 20h14', r: 'M6 4h12v13H6zM6 10h12M12 4v6M9 13.500h.01M15 13.500h.01M8 17l-3 4M16 17l3 4', a: 'M4 17V9q0-3 3-3h6q3 0 5 5l2 1v5zM4 12h14M11 6v6', f: 'M3 14h18l-3 5H6zM7 14V9h9v5M11 9V5', t: 'M4 8h16v9H4zM4 12h16M9.500 8v4M14.500 8v4M12 8 9 4h6M6 20.500h12', w: 'M13 8l-2 6 3 2.500V21M10.500 15.500 8 21M8.500 12l1.500-3.500 3-.5 1.500 3 2.500 1M13.500 4h.01', home: 'M4 11l8-7 8 7M6 10v10h12V10M10 20v-5h4v5', work: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16' };
 const ic = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/>${{ b: [7.5, 16.5], n: [8, 16], a: [7.5, 16.5] }[k]?.map(x => `<circle cx="${x}" cy="17.500" r="2" fill="currentColor"/>`).join('') || ''}</svg>`;
-const range = j => { const e = j.rides.reduce((a, l) => a + ('bna'.includes(l.m) ? l.arr - l.dep : 0), 0), m = j.end - j.leave; return e > 6 ? span(m, Math.ceil((m + e * .35) / 5) * 5) : dur(m); };
+const range = j => { const m = j.end - j.leave, z = slowest(j); return z > m ? span(m, z) : dur(m); };
+const slowest = j => { const e = j.rides.reduce((a, l) => a + ('bna'.includes(l.m) ? l.arr - l.dep : 0), 0), m = j.end - j.leave; return e > 6 ? Math.ceil((m + e * (X.SLOW - 1)) / 5) * 5 : m; }; // minutes if the roads are slow
 const SORTS = { best: 'Best', fast: 'Fastest', few: 'Fewest changes', walk: 'Least walking', cheap: 'Cheapest' };
 let sort = 'best', notices = [];
 function ordered() { // the usual pick is a varied set; the others rank everything reasonable
-  if (sort === 'best' || !res.all) return res.list; const f = { fast: j => j.end, few: j => j.rides.length * 1000 + j.end - res.t, walk: j => j.walk * 100 + (j.end - res.t) / 10, cheap: j => (j.fare.sum + j.fare.auto * 15) * 100 + j.end - res.t }[sort];
+  if (sort === 'best' || !res.all) return res.list; const late = j => res.by ? res.by - j.leave : j.end - res.t, f = { fast: late, few: j => j.rides.length * 1000 + late(j), walk: j => j.walk * 100 + late(j) / 10, cheap: j => (j.fare.sum + j.fare.auto * 15) * 100 + late(j) }[sort];
   return [...res.all].sort((a, b) => f(a) - f(b)).slice(0, 4);
 }
 const notice = r => notices.filter(n => n.line === r.n).map(n => `<p class="warn">${esc(n[lang] || n.en)}</p>`).join('');
@@ -137,17 +142,18 @@ function draw() {
   for (const n of by) o.push(`<p class="note"><b>${T(n.line)}:</b> ${esc(n[lang] || n.en)}</p>`);
   if (res.foot) o.push(`<p class="note">${T('<b>Walk it: about {d}.</b>', { d: dur(res.foot) })}</p>`);
   if (res.next) o.push(`<p class="note">${T('<b>Nothing more tonight that we know of.</b> These are the first options tomorrow morning.')}</p>`);
+  if (res.miss) o.push(`<p class="note">${T('<b>Too late to be there by {t}.</b> This is the soonest you can get there.', { t: hm(res.miss) })}</p>`);
   if (!L.length) o.push(`<p class="note">${T('<b>Nothing found for this time.</b> ')}${T(modes.length < 7 ? 'Some transport types are switched off. Turn them on under Choose transport.' : 'Services may have stopped for the night. Try “Leave at” with a daytime time.')}</p>`);
   L.forEach((j, i) => {
     const f = j.fare, tot = j.end - j.leave;
     o.push(`<article class="opt${i === open ? ' on' : ''}"><button data-o="${i}" aria-expanded="${i === open}"><div class="top"><span class="dur">${range(j)}</span><span class="fare">${f.sum ? T('about ₹{n}', { n: num(f.sum) }) : ''}${f.auto ? T(f.sum ? ' + auto' : 'Auto fare') : ''}</span></div>
 <div class="strip">${j.L.map(l => l.walk ? `<i class="w" style="flex:${l.walk / tot}" title="${T('Walk')}">${ic('w')}${l.walk >= 1.5 ? num(Math.round(l.walk)) : ''}</i>` : `<i style="--c:${color(l)};flex:${(l.arr - l.dep) / tot}">${ic(l.m)}<span>${esc(lab(G.R[l.r]).replace(/ (Line|লাইন)$/, ''))}</span></i>`).join('')}</div>
-<div class="meta"><b>${T('{t} start', { t: hm(j.leave) })}</b><span>${T(j.rides.length === 1 ? 'no changes' : j.rides.length === 2 ? '1 change' : '{n} changes', { n: num(j.rides.length - 1) })}</span><span>${j.walk < 1 ? T('no walking') : T('walk {n} min', { n: num(Math.round(j.walk)) })}</span></div>
+<div class="meta"><b>${T('{t} start', { t: hm(j.leave) })}</b><b>${T('there by {t}', { t: hm(j.leave + slowest(j)) })}</b><span>${T(j.rides.length === 1 ? 'no changes' : j.rides.length === 2 ? '1 change' : '{n} changes', { n: num(j.rides.length - 1) })}</span><span>${j.walk < 1 ? T('no walking') : T('walk {n} min', { n: num(Math.round(j.walk)) })}</span></div>
 <div class="tag ${j.est ? 'est' : 'ok'}">${T(j.est ? (j.rides.some(l => 'mr'.includes(l.m)) ? 'Part timetable, part estimate' : 'Estimated, no published times') : 'From the timetable')}</div></button>${i === open ? steps(j) : ''}</article>`);
   });
   const sv = store.get('saved', []).some(s => same(s, { a: cover(res.from) || res.from, b: cover(res.to) || res.to })), ed = ['home', 'work'].filter(k => store.get(k, null));
-  if (L.length) o.push(`<div class="act pad">${HOSTED ? `<button class="alt" data-x="share">${T('Share this trip')}</button>` : ''}<button class="alt" data-x="star">${T(sv ? '★ Saved. Tap to remove' : '☆ Save this trip')}</button>${ed.map(k => `<button class="alt" data-x="edit-${k}">${T(k === 'home' ? 'Change home' : 'Change work')}</button>`).join('')}</div>`);
-  $('out').innerHTML = o.join('');
+  if (L.length) o.push(`<div class="act pad">${HOSTED ? `<button class="alt" data-x="share">${T('Share this trip')}</button>` : ''}${HOSTED && !res.live ? `<button class="alt" data-x="cal">${T('Add to calendar')}</button>` : ''}<button class="alt" data-x="star">${T(sv ? '★ Saved. Tap to remove' : '☆ Save this trip')}</button>${ed.map(k => `<button class="alt" data-x="edit-${k}">${T(k === 'home' ? 'Change home' : 'Change work')}</button>`).join('')}</div>`);
+  $('out').innerHTML = o.join(''); tick();
 }
 let told = new Set(); // lines whose notice is already shown above the results
 function steps(j) {
@@ -158,11 +164,35 @@ function steps(j) {
     const plate = l.m === 'r' ? `<span class="plate" style="--c:${color(l)}">${ic('r')}${T('Train {n}', { n: esc(l.no) })}</span>` : `<button class="plate" data-r="${l.r}" style="--c:${color(l)}">${ic(l.m)}${esc(l.m === 'a' || l.m === 'f' || l.m === 't' ? T(NAME[l.m]) + ': ' + r.l : T(r.n))}</button>`;
     const freq = l.m === 'r' ? '' : l.m === 'm' || l.m === 'f' || l.m === 't' ? T('Every {n} min or so. ', { n: num(Math.round(l.h)) }) : T('No published times. ');
     h.push(`<li style="--c:${color(l)}"><time>${est ? '~' : ''}${hm(l.dep)}</time><b>${esc(sname(a))}</b><div>${plate}${al.slice(0, 7).map(x => `<button class="plate alt" data-r="${G.R.indexOf(x)}">${esc(x.n)}</button>`).join('')}${al.length > 7 ? `<span class="plate alt">${T('+{n} more', { n: num(al.length - 7) })}</span>` : ''}</div>
-<p>${al.length ? T('Any of these will do. ') : ''}${freq}${T(n > 1 ? 'Towards {x}, {n} stops, {d}.' : 'Towards {x}, {n} stop, {d}.', { x: esc(sname(q[q.length - 1])), n: num(n), d: dur(l.arr - l.dep) })}</p>${lastNote(l)}${ap ? `<p class="warn">${T(G.S[a].near ? 'Stop position is approximate, shown near {x}. Ask locally for the exact spot.' : 'Stop position is approximate. Ask locally for the exact spot.', { x: esc(nm(G.S[a].near)) })}</p>` : ''}${'bn'.includes(l.m) && !r.ok ? `<p>${T('Route from a community list, not confirmed by WBTC.')}</p>` : ''}${women(l, al)}${told.has(r.n) ? '' : notice(r)}</li>`);
+<p>${al.length ? T('Any of these will do. ') : ''}${freq}${T(n > 1 ? 'Towards {x}, {n} stops, {d}.' : 'Towards {x}, {n} stop, {d}.', { x: esc(sname(q[q.length - 1])), n: num(n), d: dur(l.arr - l.dep) })}</p>${more(l, i)}${lastNote(l)}${ap ? `<p class="warn">${T(G.S[a].near ? 'Stop position is approximate, shown near {x}. Ask locally for the exact spot.' : 'Stop position is approximate. Ask locally for the exact spot.', { x: esc(nm(G.S[a].near)) })}</p>` : ''}${'bn'.includes(l.m) && !r.ok ? `<p>${T('Route from a community list, not confirmed by WBTC.')}</p>` : ''}${women(l, al)}${told.has(r.n) ? '' : notice(r)}</li>`);
     const nx = j.L[i + 1]; if (nx && nx.walk) h.push(`<li style="--c:${color(l)}"><time>${est ? '~' : ''}${hm(l.arr)}</time>${T('<b>Get off at {x}</b>', { x: esc(sname(b)) })}</li>`);
   });
-  h.push(`<li><time>~${hm(j.end)}</time><b>${esc(nm(res.to.n))}</b></li>`); return `${HOSTED && !res.next ? `<div class="act pad st"><button class="go" data-x="start">${T('Start trip')}</button><button class="alt see" data-x="tour">${T('Watch in 3D')}</button></div>` : ''}<ol class="steps">${h.join('')}</ol>${HOSTED ? `<p class="note"><a href="${esc(report(j))}" target="_blank" rel="noopener">${T('Report a mistake in this trip')}</a></p>` : ''}`;
+  h.push(`<li><time>~${hm(j.end)}</time><b>${esc(nm(res.to.n))}</b></li>`); return `${HOSTED && !res.next ? `<div class="act pad st"><button class="go" data-x="start">${T('Start trip')}<small id="cd" data-t="${j.leave}"></small></button><button class="alt see" data-x="tour">${T('Watch in 3D')}</button></div>` : ''}<ol class="steps">${h.join('')}</ol>${HOSTED ? `<p class="note"><a href="${esc(report(j))}" target="_blank" rel="noopener">${T('Report a mistake in this trip')}</a></p>` : ''}`;
 }
+// The trains after the one shown, to switch to with a tap.
+function more(l, i) {
+  if (l.m !== 'r') return ''; const v = X.trains(G, l, res.day), k = v.findIndex(x => x.no === l.no), now = res.live ? ist().t : -1, near = v.slice(Math.max(0, k - 1), k + 4).filter(x => x.no !== l.no && x.dep > now); if (!near.length) return '';
+  return `<p class="also">${T('Other trains:')} ${near.map(x => `<button class="plate alt" data-leg="${i}" data-no="${esc(x.no)}" aria-label="${T('Train at {t}', { t: hm(x.dep) })}">${hm(x.dep)}</button>`).join('')}</p>`;
+}
+function swapTrain(k, no) { const L = res.show, j = L[open], l = X.trains(G, j.L[k], res.day).find(x => x.no === no), n = l && X.retime(G, j, k, l, res.day); if (!n || (res.live && n.leave < ist().t - 1)) return say('That train does not fit with the rest of this trip.'); for (const a of [res.list, res.all]) { const i = a ? a.indexOf(j) : -1; if (i >= 0) a[i] = n; } draw(); open = Math.max(0, res.show.indexOf(n)); draw(); dirty = true; }
+// "Leave in 6 min", kept up to date while the trip is on screen
+function tick() {
+  const c = $('cd'); if (!c || !res || !res.live) return; const d = +c.dataset.t - ist().t;
+  if (d < -3 || Date.now() - res.made > 12 * 36e5) { c.textContent = T('Too late for this one. Tap to update.'); c.parentNode.dataset.x = 'again'; c.parentNode.firstChild.textContent = T('Update times'); return; }
+  c.textContent = d < 1 ? T('Time to leave now') : T('Leave in {d}', { d: dur(d) });
+}
+setInterval(tick, 10000);
+// Back on this screen after a while: the old times are no use, so look again.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && res && res.live && !guide && !tour && !fix && focusRoute === null && $('trip').hidden === false && $('out').querySelector('.opt') && Date.now() - res.made > 180000) go(); });
+// A calendar entry reminds you even when the app is closed. The app has no server, so it cannot send alerts itself.
+function calendar() {
+  const j = (res.show || res.list)[Math.max(0, open)], n = ist(), add = (res.day - n.day + 7) % 7 || (j.leave < n.t ? 7 : 0), mid = Math.floor((Date.now() + 330 * 6e4) / 864e5) * 864e5 - 330 * 6e4 + add * 864e5, z = m => new Date(mid + Math.round(m) * 6e4).toISOString().replace(/[-:]|\.\d+/g, '');
+  const a = z(j.leave), b = z(j.leave + slowest(j)), A = cover(res.from) || { n: '' }, title = `${T('Leave for {x}', { x: nm(res.to.n) })}`, text = j.rides.map(l => `${hm(l.dep)} ${lab(G.R[l.r])}${l.no ? ' ' + l.no : ''}: ${sname(G.P[l.pi].q[l.bi])} → ${sname(G.P[l.pi].q[l.ai])}`).join('\n');
+  if (/Android/.test(navigator.userAgent)) return open_('https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: title, dates: a + '/' + b, details: text, location: nm(A.n) }));
+  const e = s => s.replace(/([,;\\])/g, '\\$1').replace(/\n/g, '\\n'), f = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Jabo Kolkata//EN', 'BEGIN:VEVENT', 'UID:' + a + '-' + Math.random().toString(36).slice(2) + '@jabo-kolkata', 'DTSTAMP:' + z(n.t), 'DTSTART:' + a, 'DTEND:' + b, 'SUMMARY:' + e(title), 'DESCRIPTION:' + e(text), 'LOCATION:' + e(nm(A.n)), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + e(title), 'TRIGGER:-PT10M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([f], { type: 'text/calendar' })); l.download = 'jabo-trip.ics'; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 9000);
+}
+const open_ = u => window.open(u, '_blank', 'noopener');
 function lastNote(l) { if (!'mr'.includes(l.m)) return ''; const t = X.last(G, l, res.day); return t >= l.dep - 1 && t - l.dep < 75 ? `<p class="warn">${T('Last one from here today: {t}', { t: hm(t) })}</p>` : ''; }
 // A link to a trip. A phone's own position is never shared: the nearest known stop stands in for it.
 const cover = x => { if (x.n !== ME) return x; const n = G.near(x.p, 5).find(([s]) => G.S[s].ap < 2); return n ? { n: G.S[n[0]].n, p: G.S[n[0]].p } : null; };
@@ -179,6 +209,7 @@ function report(j) { // opens a prefilled GitHub issue; a phone's exact position
   return `${REPO}/issues/new?title=${encodeURIComponent('Wrong trip: ' + t)}&body=${encodeURIComponent(b)}`;
 }
 $('out').onclick = e => {
+  const tr = e.target.closest('[data-leg]'); if (tr) return swapTrain(+tr.dataset.leg, tr.dataset.no);
   const so = e.target.closest('[data-sort]'); if (so) { sort = so.dataset.sort; open = 0; draw(); fit(); return; }
   const r = e.target.closest('[data-r]'), o = e.target.closest('[data-o]'), s = e.target.closest('[data-s]'), a = e.target.closest('[data-end]');
   if (r) showRoute(+r.dataset.r); else if (o) { const i = +o.dataset.o; open = open === i ? -1 : i; draw(); if (open >= 0) fit(); }

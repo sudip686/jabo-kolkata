@@ -31,7 +31,7 @@ node --test
 
 `python3 tests/phone_check.py` runs the app at phone size in Chrome, including offline (its first lines say how).
 
-When you change a file in `docs`, raise the version number in both `docs/sw.js` (`jabo-v18`) and the script tags in `docs/index.html` (`?v=18`). A test checks that they agree.
+When you change a file in `docs`, raise the version number in both `docs/sw.js` (`jabo-v19`) and the script tags in `docs/index.html` (`?v=19`). A test checks that they agree.
 
 ## When a timetable changes
 

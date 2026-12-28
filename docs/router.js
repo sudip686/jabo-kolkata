@@ -129,14 +129,58 @@
     o.delete(R[l.r].n); return [...o.values()];
   }
 
-  function plan(G, from, to, t0, day, modes) {
-    const has = m => [...m].filter(x => modes.includes(x)).join(''), V = [[modes], [has('mrft')], [has('bn')], [has('mbn')], [has('mr')], [has('m')], [has('rbn')], [has('mra')], [modes, .45]], seen = new Map();
-    for (const [m, walk] of V) if (m) for (const j of search(G, from, to, t0, day, { modes: m, walk })) { const k = j.rides.map(l => l.m === 'b' || l.m === 'n' ? 'b' + G.P[l.pi].q[l.bi] + '-' + G.P[l.pi].q[l.ai] : l.r).join('|'); j.cost = cost(j, t0); if (!seen.has(k) || seen.get(k).cost > j.cost) seen.set(k, j); }
-    const all = [...seen.values()].sort((a, b) => a.cost - b.cost), res = [], sig = j => j.rides.map(l => l.m === 'n' ? 'b' : l.m).join('');
+  const SLOW = 1.35; // a bus or auto can take this much longer than the estimate
+  const road = l => 'bna'.includes(l.m);
+
+  // The same ride on other departures: every pattern of that kind that goes from one stop to the other.
+  function same(G, l) {
+    const p = G.P[l.pi], a = p.q[l.bi], b = p.q[l.ai]; if (road(l)) return [[l.pi, l.bi, l.ai]];
+    const o = []; for (const [pi, i] of G.S[a].at) { const q = G.P[pi], e = q.m === l.m ? q.q.indexOf(b, i + 1) : -1; if (e > 0) o.push([pi, i, e]); } return o;
+  }
+  const ride = (G, l, pi, bi, ai, dep, arr, x) => ({ ...l, pi, bi, ai, r: G.P[pi].r, dep, arr, no: x.no, h: x.h });
+  function trains(G, l, day) { // all timetabled departures of this ride that day, in order
+    const o = []; for (const [pi, i, e] of same(G, l)) if (G.P[pi].t) for (const tr of G.P[pi].t) if (tr[1] >> day & 1) { const c = G.P[pi].c[tr[2]]; o.push(ride(G, l, pi, i, e, tr[0] + c[i], tr[0] + c[e], { no: tr[3] })); }
+    return o.sort((a, b) => a.dep - b.dep).filter((x, i, v) => !i || x.no !== v[i - 1].no);
+  }
+  function onward(G, l, t, day) { // soonest arrival when at the stop from t
+    let o = null; for (const [pi, i, e] of same(G, l)) { const b = board(G.P[pi], i, t, day); if (b && (!o || b.base + b.c[e] < o.arr)) o = ride(G, l, pi, i, e, b.dep, b.base + b.c[e], b); } return o;
+  }
+  function before(G, l, by, day) { // latest departure that is there by the given time, slow traffic allowed for
+    let o = null; for (const [pi, i, e] of same(G, l)) { const p = G.P[pi];
+      if (p.t) { for (const tr of p.t) { const c = p.c[tr[2]], d = tr[0] + c[i], a = tr[0] + c[e]; if (tr[1] >> day & 1 && a <= by && (!o || d > o.dep)) o = ride(G, l, pi, i, e, d, a, { no: tr[3] }); } continue; }
+      const run = p.c[e] - p.c[i]; for (const [m, f, z, h] of p.w) { if (!(m >> day & 1)) continue; const d = Math.min(by - run * (road(l) ? SLOW : 1), z + (road(l) ? Math.min(60, p.c[i]) : p.c[i])); if (d >= f + p.c[i] && (!o || d > o.dep)) o = ride(G, l, pi, i, e, d, d + run, { h }); } }
+    return o;
+  }
+  function backward(G, L, by, day) { let t = by; const o = []; for (let i = L.length - 1; i >= 0; i--) { if (L[i].walk) { o.unshift({ ...L[i] }); t -= L[i].walk; continue; } const x = before(G, L[i], t, day); if (!x) return null; o.unshift(x); t = x.dep - (x.h ? x.h / 2 : 0) - 1.5; } return o; }
+  function forward(G, L, t, day) { const o = []; for (const l of L) { if (l.walk) { o.push({ ...l }); t += l.walk; continue; } const x = onward(G, l, t + 1.5, day); if (!x) return null; o.push(x); t = x.arr; } return o; }
+  function finish(L, j) { // journey times from its timed legs
+    const rides = L.filter(l => !l.walk), f = rides[0], z = rides[rides.length - 1], tail = L[L.length - 1].walk || 0;
+    return { ...j, L, rides, leave: f.dep - (f.h ? f.h / 2 : 2) - (L[0].walk || 0), end: z.arr + tail };
+  }
+  // The same trip with leg k on another train; the rest is fitted around it.
+  function retime(G, j, k, l, day) { const a = backward(G, j.L.slice(0, k), l.dep - 1.5, day), b = forward(G, j.L.slice(k + 1), l.arr, day); return a && b ? finish([...a, l, ...b], j) : null; }
+
+  function choose(G, from, to, all, fair) {
+    all.sort((a, b) => a.cost - b.cost); const res = [], sig = j => j.rides.map(l => l.m === 'n' ? 'b' : l.m).join('');
     for (const pass of [1, 0]) for (const j of all) if (res.length < 4 && !res.includes(j) && j.cost < all[0].cost * 1.7 + 15 && (!pass || !res.some(x => sig(x) === sig(j)))) res.push(j);
     res.sort((a, b) => a.cost - b.cost);
     const d = G.D(from.p, to.p), foot = d < 2.5 && !G.wet(from.p, to.p) ? walkMin(d) : 0;
-    res.forEach(j => { j.fare = fare(G, j); }); all.forEach(j => { j.fare ??= fare(G, j); }); return { list: res, all: all.filter(j => j.cost < all[0].cost * 2 + 20), foot };
+    all.forEach(j => { j.fare = fare(G, j); }); return { list: res, all: all.filter(j => j.cost < all[0].cost * 2 + 20), foot };
+  }
+  const shape = (G, j) => j.rides.map(l => l.m === 'b' || l.m === 'n' ? 'b' + G.P[l.pi].q[l.bi] + '-' + G.P[l.pi].q[l.ai] : l.r).join('|');
+  function sweep(G, from, to, t0, day, modes, each) {
+    const has = m => [...m].filter(x => modes.includes(x)).join(''), V = [[modes], [has('mrft')], [has('bn')], [has('mbn')], [has('mr')], [has('m')], [has('rbn')], [has('mra')], [modes, .45]];
+    for (const [m, walk] of V) if (m) for (const j of search(G, from, to, t0, day, { modes: m, walk })) each(j);
+  }
+  function plan(G, from, to, t0, day, modes) {
+    const seen = new Map(); sweep(G, from, to, t0, day, modes, j => { const k = shape(G, j); j.cost = cost(j, t0); if (!seen.has(k) || seen.get(k).cost > j.cost) seen.set(k, j); });
+    return choose(G, from, to, [...seen.values()]);
+  }
+  // Be there by a given time: find the ways to go, then fit each one backwards from the deadline.
+  function planBy(G, from, to, by, day, modes, now = -1) {
+    const seen = new Map();
+    for (const lead of [130, 55]) sweep(G, from, to, Math.max(240, by - lead), day, modes, j => { const L = backward(G, j.L, by, day); if (!L) return; const x = finish(L, j), k = shape(G, x); if (x.leave < now) return; x.cost = cost({ ...x, end: by }, x.leave); if (!seen.has(k) || seen.get(k).cost > x.cost) seen.set(k, x); });
+    return choose(G, from, to, [...seen.values()]);
   }
 
   // Name search over stops and landmarks.
@@ -163,5 +207,5 @@
     }
     return o.sort((a, b) => b[0] - a[0]).slice(0, lim).map(x => x[1]);
   }
-  root.Router = { load, plan, index, find, also, last, changes, board, norm, skel, xy, legKm, walkMin, WIND };
+  root.Router = { load, plan, planBy, trains, retime, SLOW, index, find, also, last, changes, board, norm, skel, xy, legKm, walkMin, WIND };
 })(typeof window === 'undefined' ? globalThis : window);

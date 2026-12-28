@@ -32,3 +32,12 @@ test('last train is after the first', () => { const j = plan('Howrah', 'Airport'
 test('service changes: well formed, and the Orange Line is not offered before it opens', () => {
   const s = read('service.json'), H = Router.load(read('network.json')); for (const n of s.notices) { assert(n.line && n.en && n.bn && /^\d{4}-\d\d-\d\d$/.test(n.start)); assert(H.R.some(r => r.n === n.line), n.line); for (const k in n.hours || {}) assert(H.P.some(p => H.R[p.r].n === n.line && H.S[p.q[0]].n === k), k); }
   const first = g => Math.min(...g.P.filter(p => g.R[p.r].n === 'Orange Line').flatMap(p => p.w.map(w => w[1]))); assert.equal(first(H), 460); Router.changes(H, s.notices, '2026-12-28'); assert.equal(first(H), 520); });
+
+test('arrive by: on time, legs connect, and leaving when told really gets you there', () => {
+  let seed = 5; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, c = I.filter(x => x.stops && x.w >= 16 && x.ap < 3 && Math.hypot(...x.p) < 14); let n = 0, got = 0;
+  while (n < 80) { const a = c[rnd() * c.length | 0], b = c[rnd() * c.length | 0]; if (G.D(a.p, b.p) < 2) continue; n++; const by = 540 + (rnd() * 600 | 0), day = rnd() * 6 | 0, { list } = Router.planBy(G, a, b, by, day, ALL); if (list.length) got++;
+    for (const j of list) { assert(j.end <= by + .01, 'late'); let t = j.leave; for (const l of j.L) { if (l.walk) t += l.walk; else { assert(l.dep >= t - .01, `${a.n} > ${b.n}: a leg leaves before you are there`); assert(l.arr > l.dep); t = l.arr; } } assert(Math.abs(t - j.end) < .01); } }
+  assert(got >= 78, got + ' of 80');
+});
+test('arrive by is about as good as trying every start time', () => { const p = q => Router.find(I, q)[0]; for (const [a, b] of [['Garia', 'Sealdah'], ['Barasat', 'Dum Dum'], ['Howrah', 'Sector V']]) { const by = 600, best = Math.max(...Router.planBy(G, p(a), p(b), by, 0, ALL).all.map(j => j.leave)); let scan = 0; for (let t = 430; t < 600; t += 3) for (const j of Router.plan(G, p(a), p(b), t, 0, 'mr').all) if (j.end <= by) scan = Math.max(scan, j.leave); assert(best >= scan - 3, `${a} > ${b}: ${best} vs ${scan}`); } });
+test('another train: the rest of the trip is fitted around it', () => { const j = plan('Garia', 'Sector V').find(j => j.rides.length > 1 && j.rides[0].m === 'r'), k = j.L.indexOf(j.rides[0]), v = Router.trains(G, j.L[k], 0), l = v.find(x => x.dep > j.L[k].dep + 5), n = Router.retime(G, j, k, l, 0); assert(n && n.leave > j.leave && n.end > j.end - 1); let t = 0; for (const x of n.rides) { assert(x.dep >= t); t = x.arr; } });
