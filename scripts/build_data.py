@@ -4,7 +4,7 @@
     python3 scripts/build_data.py calcutta-transport docs
 
 Last built from commit 4f025eb221eb7d6e73726ea962a996df71454a25.
-Stops with no coordinates are placed from their neighbours on each route. The fifth
+Positions in data/stop_fixes.csv win. Other stops with no coordinates are placed from their neighbours on each route. The fifth
 value of a stop says how: 0 surveyed, 1 matched by name, 2 between close neighbours,
 3 rough (far neighbours, or shown beside the nearest known stop).
 """
@@ -64,6 +64,13 @@ def est(sid):
   if one:
     o=min(one);return pos[o[1]],None,o[1]
   return None
+# Hand-checked positions. basis "name": same place under another spelling; "local": someone who knows the stop placed it.
+import os
+FIX={x['stop_name']:x for x in csv.DictReader(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../data/stop_fixes.csv'),encoding='utf-8'))};fixed={}
+for s,x in B.items():
+  if x['stop_name'] in FIX:
+    f=FIX[x['stop_name']];pos[s]=K(float(f['lat']),float(f['lon']));fixed[s]=0 if f['basis']=='local' else 1
+print('hand-checked',len(fixed),'unknown names',set(FIX)-{x['stop_name'] for x in B.values()})
 how=C.Counter();new={}
 for s,x in B.items():
   if s in pos:continue
@@ -80,7 +87,7 @@ for s,x in B.items():
 print(dict(how))
 n0=len(pos)
 for s,x in B.items():
-  if s in pos:p,ap,nr=pos[s],0,''
+  if s in pos:p,ap,nr=pos[s],fixed.get(s,0),''
   elif s in new:p,ap,nr=new[s]
   else:continue
   add(s,x['stop_name'],p[1]/111.2,p[0]/102.7,'b',ap,nr)
@@ -160,5 +167,5 @@ out={'stops':stops,'routes':routes,'pats':pats,'sh':sh,'tr':tr,'river':[[c for p
 open(OUT+'/network.json','w',encoding='utf-8').write('{'+',\n'.join(J(k)+':'+(('[\n'+',\n'.join(map(J,v))+'\n]') if isinstance(v,list) else J(v)) for k,v in out.items())+'}')
 ty=pl['meta']['types']
 open(OUT+'/places.json','w',encoding='utf-8').write('[\n'+',\n'.join(J([p[0],round(p[1],4),round(p[2],4),ty[p[3]],p[4],pl['p'][p[5]][0] if p[5]>=0 else '',p[6] if len(p)>6 else '']) for p in pl['p'])+'\n]')
-import os;print({f:os.path.getsize(OUT+'/'+f) for f in os.listdir(OUT)});print(C.Counter(ty[p[3]] for p in pl['p'] if p[4]>=8).most_common(6))
+print({f:os.path.getsize(OUT+'/'+f) for f in os.listdir(OUT)});print(C.Counter(ty[p[3]] for p in pl['p'] if p[4]>=8).most_common(6))
 

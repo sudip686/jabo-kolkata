@@ -25,6 +25,7 @@ node --test
 - `docs/bn.js`: Bengali screen text and place names
 - `docs/sw.js`: offline copy
 - `docs/network.json`, `docs/places.json`: route and place data
+- `data/stop_fixes.csv`: hand-checked stop positions, applied by the build
 - `scripts/build_data.py`: rebuilds those two files from the source dataset
 
 When you change a file in `docs`, raise the version name at the top of `docs/sw.js`.
@@ -34,9 +35,15 @@ When you change a file in `docs`, raise the version name at the top of `docs/sw.
 - Metro: official hours and intervals.
 - Local trains: community copy of the timetable, not checked against the railway's own.
 - Buses: 131 of 605 routes match WBTC's list. The rest are community-made. No timings are published, so bus and auto times are estimates from distance.
-- Stops: 1,185 bus stops had no position in the source and 8 more looked wrong. They are placed from their neighbours on each route and marked approximate.
+- Stops: 1,185 bus stops had no position in the source and 8 more looked wrong. 69 have since been matched by hand. The rest are placed from their neighbours on each route; 1,073 are marked approximate in the app.
 - Fares: rough.
 - Bengali: screens are fully translated. About 280 of the busiest stops and stations have Bengali names; the rest show in English. The wording needs a check by a native speaker.
+
+## Fixing a stop
+
+In the app, open "Bus number or stop", then "Place stops". Drag the map until the pin is on the stop, and send the result as a GitHub issue. To accept a report, add its lines to `data/stop_fixes.csv` with basis `local` and rebuild.
+
+Positions sent this way must be your own knowledge, or read off the OpenStreetMap map shown in the app. Do not copy them from Google Maps.
 
 ## Licence and credits
 
