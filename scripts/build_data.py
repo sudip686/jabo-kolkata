@@ -125,7 +125,8 @@ for s,x in B.items():
   if s in pos:p,ap,nr=pos[s],fixed.get(s,0),''
   elif s in new:p,ap,nr=new[s]
   else:continue
-  add(s,x['stop_name'],p[1]/111.2,p[0]/102.7,'b',ap,nr)
+  f=FIX.get(x['stop_name']);nm=f['note'][13:] if f and '#' not in s and f['note'].startswith('same stop as ') else x['stop_name'] # show the usual spelling
+  add(s,nm,p[1]/111.2,p[0]/102.7,'b',ap,nr)
 for m,l in(('metro','m'),('rail','r'),('ferry','f'),('tram','t'),('auto','a')):
   for x in rd(m+'/stops.csv'):
     if x['lat']:add(x['stop_id'],'Airport (Jai Hind)' if x['stop_id']=='metro_jai_hind' else x['stop_name'],float(x['lat']),float(x['lon']),l)

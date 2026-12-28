@@ -66,13 +66,27 @@ function speak(l, quiet) {
   $('modes').innerHTML = Object.entries(NAME).map(([k, v]) => `<button type="button" data-m="${k}" aria-pressed="${modes.includes(k)}">${T(v)}</button>`).join('');
   const d = $('day').value; $('day').innerHTML = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((d, i) => `<option value="${i}">${T(d)}</option>`).join(''); $('day').value = d || 0;
   if (quiet) return; store.set('lang', l); $('pop').hidden = true; ride = null; for (const id of ['from', 'to']) if (pick[id]) $(id).value = nm(pick[id].n);
-  if (!$('gps').hidden) askGPS(true); if (guide) follow(); recents(); count(); dirty = true; if (res) draw(); else if (focusRoute !== null) showRoute(focusRoute); else if ($('findf').hidden === false) here && here.stops ? showStop(here) : $('tabF').onclick();
+  if (!$('gps').hidden) askGPS(true); if (guide) follow(); recents(); count(); dirty = true; if (res) draw(); else if (focusRoute !== null) showRoute(focusRoute); else if (near) me && showNear(); else if ($('findf').hidden === false) here && here.stops ? showStop(here) : $('tabF').onclick();
 }
 $('lang').onclick = () => speak(lang === 'bn' ? 'en' : 'bn');
 $('when').onchange = () => { const at = $('when').value === 'at', n = ist(); $('day').hidden = $('time').hidden = !at; if (at && !$('time').value) { $('day').value = n.day; $('time').value = String(Math.floor(n.t / 60)).padStart(2, 0) + ':' + String(Math.floor(n.t % 60)).padStart(2, 0); } go(); };
 $('day').onchange = $('time').onchange = () => go();
 const clock = () => { if ($('when').value === 'at' && $('time').value) { const [h, m] = $('time').value.split(':'); return { day: +$('day').value, t: h * 60 + +m }; } return ist(); };
-function tab(f) { $('tabT').setAttribute('aria-selected', !f); $('tabF').setAttribute('aria-selected', f); $('trip').hidden = f; $('findf').hidden = !f; $('rec').hidden = f; }
+function tab(f) { near = false; $('tabN').setAttribute('aria-selected', false); $('tabT').setAttribute('aria-selected', !f); $('tabF').setAttribute('aria-selected', f); $('trip').hidden = f; $('findf').hidden = !f; $('rec').hidden = f; }
+let near = false;
+$('tabN').onclick = () => { // stops within walking distance of where the phone is
+  tab(true); near = true; $('tabF').setAttribute('aria-selected', false); $('tabN').setAttribute('aria-selected', true); $('findf').hidden = true; res = null; focusRoute = null; here = null;
+  $('out').innerHTML = `<p class="note">${T('Finding you…')}</p>`; gpsOn(bad => { if (near) bad ? $('out').innerHTML = `<p class="note"><b>${T(bad)}</b></p>` : showNear(); });
+};
+function showNear() {
+  const seen = new Map(); for (const [s, d] of G.near(me.p, 1.2)) { if (G.S[s].ap > 2 || G.wet(me.p, G.S[s].p)) continue; const x = items.find(x => x.stops && x.stops.includes(s)); if (x && !seen.has(x)) seen.set(x, d); }
+  const c = ist(), l = [...seen].slice(0, 12);
+  $('out').innerHTML = `<div class="sec"><h2>${T('Near you')}</h2><p>${T(l.length ? 'Closest stops first. Tap one for all its routes.' : 'No known stop within walking distance.')}</p></div>` + l.map(([x, d]) => {
+    const rt = new Map(), next = []; for (const s of x.stops) for (const [pi, i] of G.S[s].at) { const p = G.P[pi]; if (i === p.q.length - 1) continue; if ('mrft'.includes(p.m)) { const b = X.board(p, i, c.t, c.day); if (b && b.dep < c.t + 60) next.push([b, p]); } else rt.set(p.r, G.R[p.r]); }
+    next.sort((a, b) => a[0].dep - b[0].dep); const u = new Set(), N = next.filter(([, p]) => { const k = p.r + '>' + p.q.at(-1); return !u.has(k) && u.add(k); }).slice(0, 3), R = [...rt.values()];
+    return `<button class="nr" data-s="${x.stops[0]}"><span class="top"><b>${esc(nm(x.n))}</b><span class="when">${T('walk {n} min', { n: num(Math.max(1, Math.round(X.walkMin(d)))) })}${x.ap > 1 ? ' · ' + T('approximate position') : ''}</span></span>${N.map(([b, p]) => `<span class="nx"><i class="plate" style="font-style:normal;--c:${color({ m: p.m, r: p.r })}">${esc(lab(G.R[p.r]))}</i> ${esc(sname(p.q.at(-1)))} <time>${b.h ? T('every {n} min', { n: num(Math.round(b.h)) }) : hm(b.dep)}</time></span>`).join('')}${R.length ? `<span>${R.slice(0, 9).map(r => `<i class="plate" style="font-style:normal;--c:var(--${r.m})">${esc(r.m === 'a' ? T('Auto') : r.n)}</i>`).join('')}${R.length > 9 ? `<i class="plate alt" style="font-style:normal">${T('+{n} more', { n: num(R.length - 9) })}</i>` : ''}</span>` : ''}</button>`; }).join('');
+  view.gx = me.p[0]; view.gy = me.p[1]; view.gs = 300; ride = null; anim();
+}
 $('tabT').onclick = () => { tab(false); focusRoute = null; go(); }; $('tabF').onclick = () => { tab(true); $('out').innerHTML = `<p class="note">${T('Type a bus number to see its stops, or a stop to see what passes there.')}</p>${fixPanel()}`; $('q').focus(); };
 
 const ME = 'My location';
@@ -354,7 +368,7 @@ const step = k => { if (!run) { view.gx = view.x; view.gy = view.y; view.gs = vi
 $('zi').onclick = () => step(1.6); $('zo').onclick = () => step(1 / 1.6); const mode = (t, s) => { tilt = t; streets = s; $('tilt').setAttribute('aria-pressed', !!t); $('str').setAttribute('aria-pressed', s); dirty = true; };
 $('tilt').onclick = () => mode(tilt ? 0 : 1, streets); $('str').onclick = () => { mode(tilt, !streets); store.set('streets', streets); };
 $('str').setAttribute('aria-pressed', streets);
-$('str').hidden = $('loc').hidden = !HOSTED;
+$('str').hidden = $('loc').hidden = $('tabN').hidden = !HOSTED;
 // ---------- GPS: the position stays on this phone. Watched only while the app is on screen.
 let me = null, watch = 0, gpsWait = [], guide = null, wake = null;
 const FAR = 90; // km from the centre: outside this the trip data does not apply
@@ -391,7 +405,7 @@ function drawMe() {
 // ---------- following a trip: which leg you are on, how many stops are left, when to get off
 async function keepAwake() { try { wake = await navigator.wakeLock.request('screen'); } catch { wake = null; } }
 function startTrip() { const j = res.list[Math.max(0, open)]; guide = { j, from: res.from, to: res.to, k: 0, i: j.L[0].walk ? 0 : j.L[0].bi, on: false, warned: -1 }; keepAwake(); gpsOn(); follow(); scrollTo(0, 0); $('side').scrollTop = 0; }
-function endTrip() { guide = null; if (wake) wake.release().catch(() => {}); wake = null; $('guide').hidden = true; document.body.classList.remove('going'); dirty = true; }
+function endTrip() { const got = guide && guide.learned; guide = null; if (got) setTimeout(() => thanks(got), 50); if (wake) wake.release().catch(() => {}); wake = null; $('guide').hidden = true; document.body.classList.remove('going'); dirty = true; }
 const buzz = p => { try { navigator.vibrate?.(p); } catch {} };
 // Pure step: given the position, move the state forward. Kept apart so it can be tested.
 function advance(g, p, acc) {
@@ -412,8 +426,25 @@ function offTrack(g, p) { // far from every stop still ahead, and from the strai
   const pts = [g.k ? null : g.from.p]; for (const l of g.j.L.slice(g.k)) { if (l.walk) pts.push(l.from >= 0 ? G.S[l.from].p : null, l.to >= 0 ? G.S[l.to].p : g.to.p); else for (let i = Math.max(l.bi, l === g.j.L[g.k] ? g.i - 1 : l.bi); i <= l.ai; i++) pts.push(G.S[G.P[l.pi].q[i]].p); }
   const q = pts.filter(Boolean); let d = Infinity; q.forEach((a, i) => { d = Math.min(d, G.D(a, p)); const b = q[i + 1]; if (!b) return; const L = G.D(a, b) ** 2 || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L)); d = Math.min(d, G.D(p, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])); }); return d > 1.3 + Math.min(me ? me.acc : 0, 500) / 1000;
 }
+// ---------- learning real bus times: only route, stops and minutes are kept, never the track
+function timeLeg(g, was) { // called after each position; was = state before it
+  const l = g.j.L[was.k]; if (!l || l.walk || !'bna'.includes(l.m)) return; const now = Date.now();
+  if (g.k === was.k) { if (g.on && !g.rec) g.rec = { i: g.i, t: now }; return; }
+  const s = g.rec; g.rec = null; if (!s || l.ai - s.i < 2) return; const c = G.P[l.pi].c, est = c[l.ai] - c[s.i], real = (now - s.t) / 60000; if (real < 3 || real > 240 || real > est * 4 || real < est / 4) return;
+  const q = G.P[l.pi].q, t = ist(), r = { r: G.R[l.r].n, a: G.S[q[s.i]].n, b: G.S[q[l.ai]].n, n: Math.round(real), e: Math.round(est), d: t.day, h: Math.floor(t.t / 60) };
+  const all = store.get('rides', []); all.push(r); store.set('rides', all.slice(-200)); pace(); (g.learned ??= []).push(r);
+}
+function pace() { // this phone's own rides correct its estimates, route by route
+  const sum = new Map(); let N = 0, E = 0; for (const r of store.get('rides', [])) { N += r.n; E += r.e; const s = sum.get(r.r) || [0, 0]; s[0] += r.n; s[1] += r.e; sum.set(r.r, s); }
+  G.P.forEach(p => { if (!'bna'.includes(p.m)) return; if (!E && !p.c0) return; const s = sum.get(G.R[p.r].n) || [0, 0], all = (N + 60) / (E + 60), k = Math.min(2.2, Math.max(.5, (s[0] + 20 * all) / (s[1] + 20))); p.c0 ??= p.c; // one slow ride says a little about every bus here, and more about that route
+    p.c = p.c0.map(x => +(x * k).toFixed(1)); });
+}
+const rideText = l => l.map(r => `${r.r} | ${r.a} > ${r.b} | ${r.n} min (app said ${r.e}) | ${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][r.d]} ${r.h}:00`).join('\n');
+function thanks(l) { // after a trip: show what was learned and let the person decide whether to send it
+  $('pop').hidden = false; $('pop').innerHTML = `<button class="x" aria-label="Close">×</button><h3>${T('Your ride helped')}</h3>${l.map(r => `<p>${T('{r} took {n} min. The app had guessed {e}.', { r: esc(r.r), n: num(r.n), e: num(r.e) })}</p>`).join('')}<p>${T('Your phone will use this from now on. Send it to help everyone? Only the route, stops, minutes, day and hour are sent, on a public GitHub report.')}</p><div class="act"><a class="btn" target="_blank" rel="noopener" href="${esc(`${REPO}/issues/new?title=${encodeURIComponent('Ride time: ' + l.map(r => r.r).join(', '))}&body=${encodeURIComponent(rideText(l))}`)}">${T('Send')}</a></div>`;
+}
 function follow() {
-  if (!guide) return; const g = guide, b = $('guide'), fresh = me && Date.now() - me.t < 45000; if (fresh) advance(g, me.p, me.acc);
+  if (!guide) return; const g = guide, b = $('guide'), fresh = me && Date.now() - me.t < 45000; if (fresh && me.t !== g.last) { g.last = me.t; const was = { k: g.k }; advance(g, me.p, me.acc); timeLeg(g, was); }
   document.body.classList.add('going'); b.hidden = false; const l = g.j.L[g.k]; let h, s = '', hot = false;
   const m = p => { const d = me ? G.D(me.p, p) * X.WIND * 1000 : 0; return d < 1000 ? num(Math.round(d / 10) * 10) + (lang === 'bn' ? ' মিটার' : ' m') : num((d / 1000).toFixed(1)) + (lang === 'bn' ? ' কিমি' : ' km'); };
   if (!l) { h = T('You have arrived'); s = esc(nm(g.to.n)); if (g.warned !== 'end') { g.warned = 'end'; buzz([200, 100, 200]); } }
@@ -461,7 +492,7 @@ async function start() {
   try { [net, places] = await Promise.all(['network.json', 'places.json'].map(f => fetch(f + V).then(r => { if (!r.ok) throw r.status; return r.json(); }))); }
   catch { $('load').textContent = 'The route data did not load. Check your connection and reload.'; return; }
   { for (const n in fixes) { const d = s => Math.hypot(s[1] - fixes[n][0], s[2] - fixes[n][1]), s = net.stops.filter(s => s[3] === 'b' && s[0] === n).sort((a, b) => d(a) - d(b))[0]; if (s) { [s[1], s[2]] = fixes[n]; s[4] = 0; } } } // this phone's own fixes count at once
-  G = X.load(net); G.river = net.river.map(pairs); G.canal = net.canal.map(pairs); items = X.index(G, places);
+  G = X.load(net); pace(); G.river = net.river.map(pairs); G.canal = net.canal.map(pairs); items = X.index(G, places);
   const seen = new Set(); G.P.forEach(p => { if ('mr'.includes(p.m)) for (let i = 1; i < p.q.length; i++) { const a = p.q[i - 1], b = p.q[i], k = p.m + Math.min(a, b) + '-' + Math.max(a, b); if (seen.has(k) || !G.sh[k.slice(1)]) continue; seen.add(k); const s = seg(a, b).p; lines.push({ m: p.m, p: s, b: bb(s), c: p.m === 'm' ? LINE[G.R[p.r].n.split(' ')[0]] : '' }); } });
   const BIG = new Set(['Kolkata', 'Howrah', 'Salt Lake', 'New Town', 'Barrackpore', 'Barasat', 'Baruipur', 'Serampore', 'Uluberia', 'Kalyani', 'Budge Budge']), MID = new Set(['Behala', 'Jadavpur', 'Gariahat', 'Ballygunge', 'Alipore', 'Tollygunge', 'Shyambazar', 'Dum Dum', 'Garia', 'Kasba', 'Tangra', 'Rajarhat', 'Bally', 'Santragachi', 'Shibpur', 'Sonarpur', 'Joka', 'Baranagar', 'Lake Town']), got = new Set();
   for (const p of places) { const n = p[0]; if (got.has(n) || !['Area', 'Town'].includes(p[3])) continue; const r = BIG.has(n) ? 6 : MID.has(n) ? 20 : p[1] > 22.4 && p[1] < 22.75 && p[2] > 88.25 && p[2] < 88.52 ? 85 : 999; if (r < 999) { got.add(n); areas.push({ n, p: X.xy(p[1], p[2]), r, big: r === 6 }); } } areas.sort((a, b) => a.r - b.r);
