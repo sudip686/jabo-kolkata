@@ -2,7 +2,7 @@
 
 A free trip planner and moving map for public transport in Kolkata: bus, minibus, metro, local train, ferry, tram and auto. It is a proof of concept, not an official service.
 
-Everything runs in the browser. There is no server, no account and no paid key.
+Everything runs in the browser. There is no server of its own, no account and no paid key. Two free public services add to the map when online: OpenStreetMap tiles (only when streets are switched on) and the FOSSGIS routing server (road lines for the bus trip on screen, at most one request a second). Both are for light use, so a busy app would need its own.
 
 ## Run it
 
@@ -34,7 +34,7 @@ When you change a file in `docs`, raise the version name at the top of `docs/sw.
 
 - Metro: official hours and intervals.
 - Local trains: community copy of the timetable, not checked against the railway's own.
-- Buses: 131 of 605 routes match WBTC's list. The rest are community-made. No timings are published, so bus and auto times are estimates from distance.
+- Buses: 131 of 605 routes match WBTC's list. The rest are community-made. No timings are published, so bus and auto times are estimates: straight distance between stops, times 1.45 for the road (from a small sample of city routes), at 15 km/h for buses and 18 km/h for autos.
 - Stops: 1,185 bus stops had no position in the source and 8 more looked wrong. 69 have since been matched by hand. The rest are placed from their neighbours on each route; 1,073 are marked approximate in the app.
 - Fares: rough.
 - Bengali: screens are fully translated. About 280 of the busiest stops and stations have Bengali names; the rest show in English. The wording needs a check by a native speaker.

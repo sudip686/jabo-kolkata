@@ -149,7 +149,34 @@ const bb = p => [Math.min(...p.map(a => a[0])), Math.min(...p.map(a => a[1])), M
 const pairs = v => { const o = []; for (let i = 0; i < v.length; i += 2) o.push(X.xy(v[i], v[i + 1])); return o; };
 const seg = (i, j) => { const k = Math.min(i, j) + '-' + Math.max(i, j), kk = i + '>' + j; let s = shapes.get(kk); if (!s) { let p = G.sh[k] ? pairs(G.sh[k]) : [G.S[i].p, G.S[j].p]; if (G.sh[k] && i > j) p = p.reverse(); const d = [0]; for (let n = 1; n < p.length; n++) d.push(d[n - 1] + G.D(p[n - 1], p[n])); s = { p, d }; shapes.set(kk, s); } return s; };
 const along = (s, t) => { const L = s.d.at(-1) * t; let i = 1; while (i < s.d.length - 1 && s.d[i] < L) i++; const a = s.p[i - 1], b = s.p[i], u = (L - s.d[i - 1]) / (s.d[i] - s.d[i - 1] || 1); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, Math.atan2(b[1] - a[1], b[0] - a[0])]; };
-const legPts = l => { const q = G.P[l.pi].q, o = []; for (let i = l.bi; i < l.ai; i++) o.push(...seg(q[i], q[i + 1]).p); return o; };
+const legPts = l => { const rd = roadPts(l.pi, l.bi, l.ai); if (rd) return rd; const q = G.P[l.pi].q, o = []; for (let i = l.bi; i < l.ai; i++) o.push(...seg(q[i], q[i + 1]).p); return o; };
+
+// ---------- real roads for the bus or auto being looked at, from the free FOSSGIS routing server.
+// Its rules: at most one request a second, no bulk use, credit on the map. So only what is on screen is asked for, and answers are kept.
+const roads = new Map(Object.entries(store.get('roads', {}))), asking = new Set(); let roadQ = Promise.resolve(), roadShown = false;
+function decode(s) { const o = []; let i = 0, a = 0, b = 0; const n = () => { let r = 0, h = 0, c; do { c = s.charCodeAt(i++) - 63; r |= (c & 31) << h; h += 5; } while (c > 31); return r & 1 ? ~(r >> 1) : r >> 1; }; while (i < s.length) { a += n(); b += n(); o.push([a / 1e5, b / 1e5]); } return o; }
+function thin(p, e) { if (p.length < 3) return p; const [a, b] = [p[0], p.at(-1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-9; let m = 0, k = 0; for (let i = 1; i < p.length - 1; i++) { const d = L < 1e-6 ? Math.hypot(p[i][0] - a[0], p[i][1] - a[1]) : Math.abs((b[0] - a[0]) * (a[1] - p[i][1]) - (a[0] - p[i][0]) * (b[1] - a[1])) / L; if (d > m) { m = d; k = i; } } return m < e ? [a, b] : [...thin(p.slice(0, k + 1), e).slice(0, -1), ...thin(p.slice(k), e)]; }
+function roadPts(pi, bi, ai) {
+  const p = G.P[pi]; if (!HOSTED || !'bna'.includes(p.m)) return null;
+  const q = p.q.slice(bi, ai + 1), v = q.filter((s, i) => G.S[s].ap < 2 && s !== q[i - 1]); if (v.length < 2) return null;
+  const key = v.map(s => G.S[s].la + ',' + G.S[s].lo).join(';'), hit = roads.get(key);
+  if (hit) { const o = hit.map(c => X.xy(...c)); if (q[0] !== v[0]) o.unshift(G.S[q[0]].p); if (q.at(-1) !== v.at(-1)) o.push(G.S[q.at(-1)].p); roadShown = true; return o; }
+  if (!asking.has(key)) { asking.add(key); roadQ = roadQ.then(() => askRoad(key, v)).then(() => new Promise(r => setTimeout(r, 1200))); }
+  return null;
+}
+async function askRoad(key, v) {
+  if (!wanted(key)) { asking.delete(key); return; } // the person has moved on
+  try {
+    const r = await fetch('https://routing.openstreetmap.de/routed-car/route/v1/driving/' + v.map(s => G.S[s].lo + ',' + G.S[s].la).join(';') + '?overview=full&geometries=polyline&continue_straight=false', { signal: AbortSignal.timeout(12000) }), j = (await r.json()).routes[0];
+    const pts = decode(j.geometry), cut = [], o = []; let d = 0, k = 0, goal = 0, at = 0;
+    for (const l of j.legs) { goal += l.distance / 1000; const s = k; while (k < pts.length - 1 && d < goal - .004) { d += G.D(X.xy(...pts[k]), X.xy(...pts[k + 1])); k++; } cut.push(pts.slice(s, k + 1)); }
+    // A car sent the long way round a one-way street is not what the bus does: keep those hops straight.
+    j.legs.forEach((l, i) => { const a = G.S[v[i]], b = G.S[v[i + 1]], s = G.D(a.p, b.p), km = l.distance / 1000; o.push(...(km > s * 2.6 && km > s + .7 ? [[a.la, a.lo], [b.la, b.lo]] : cut[i])); });
+    const c = []; for (const p of o) { const n = c.length, e = (x, y) => x[0] === y[0] && x[1] === y[1]; if (n && e(c[n - 1], p)) continue; if (n > 1 && e(c[n - 2], p)) { c.pop(); continue; } c.push(p); } // drop out-and-back spurs
+    roads.set(key, thin(c, .00007).map(p => [+p[0].toFixed(5), +p[1].toFixed(5)])); if (roads.size > 40) roads.delete(roads.keys().next().value); store.set('roads', Object.fromEntries(roads)); dirty = true;
+  } catch { /* no network or a busy server: straight lines stay */ }
+}
+function wanted(key) { const has = (pi, a, b) => { const q = G.P[pi].q.slice(a, b + 1); return key === q.filter((s, i) => G.S[s].ap < 2 && s !== q[i - 1]).map(s => G.S[s].la + ',' + G.S[s].lo).join(';'); }; if (focusRoute !== null) { const pi = G.P.findIndex(p => p.r === focusRoute); return has(pi, 0, G.P[pi].q.length - 1); } const j = res && res.list[open]; return !!j && j.rides.some(l => has(l.pi, l.bi, l.ai)); }
 
 function where(p, c, base, t) { const e = t - base; if (e < 0 || e > c.at(-1)) return null; let i = 1; while (i < c.length - 1 && c[i] < e) i++; const u = Math.min(1, Math.max(0, (e - c[i - 1]) / ((c[i] - c[i - 1]) || 1))); return [along(seg(p.q[i - 1], p.q[i]), u), i]; }
 function vehicles() { // where each scheduled train, metro, ferry and tram should be right now
@@ -166,7 +193,7 @@ let queue = []; const text = (...a) => queue.push(a);
 function put(s, x, y, c, f, halo = true) { cx.font = f; const w = cx.measureText(s).width, b = [x - w / 2 - 3, y - 9, x + w / 2 + 3, y + 9]; if (taken.some(t => t[0] < b[2] && t[2] > b[0] && t[1] < b[3] && t[3] > b[1])) return false; taken.push(b); cx.textAlign = 'center'; cx.textBaseline = 'middle'; if (halo) { cx.strokeStyle = col.land; cx.lineWidth = 4; cx.lineJoin = 'round'; cx.strokeText(s, x, y); } cx.fillStyle = c; cx.fillText(s, x, y); return true; }
 const F = '"Anek Latin","Anek Bangla",sans-serif', on = q => q && q[0] > -40 && q[0] < W + 40 && q[1] > -20 && q[1] < H + 20;
 function render() {
-  if (!G || W < 2) return; queue = []; taken = [[0, 0, 250, 66], [W - 74, 0, W, 180]]; cx.fillStyle = col.land; cx.fillRect(0, 0, W, H); cx.lineCap = cx.lineJoin = 'round';
+  if (!G || W < 2) return; roadShown = false; queue = []; taken = [[0, 0, 250, 66], [W - 74, 0, W, 180]]; cx.fillStyle = col.land; cx.fillRect(0, 0, W, H); cx.lineCap = cx.lineJoin = 'round';
   if (streets) tiles();
   if (!streets) { cx.strokeStyle = col.water; cx.lineWidth = Math.max(4, view.s * .55); cx.beginPath(); G.river.forEach(r => path(r)); cx.stroke();
   cx.lineWidth = Math.max(1, view.s * .035); cx.beginPath(); G.canal.forEach(r => path(r)); cx.stroke(); }
@@ -175,7 +202,7 @@ function render() {
   for (const l of lines) if (l.m === 'm' && vis(l.b)) { cx.strokeStyle = l.c; cx.lineWidth = Math.min(7, 2.5 + view.s / 28); cx.beginPath(); path(l.p); cx.stroke(); }
   if (view.s > 75) for (const s of G.S) if (s.at.length && s.ap < 3 && 'bat'.includes(s.m)) { const q = pj(s.p); if (!on(q)) continue; cx.beginPath(); cx.arc(q[0], q[1], 3, 0, 7); s.ap > 1 ? (cx.strokeStyle = col.b, cx.lineWidth = 1.2, cx.stroke()) : (cx.fillStyle = col.b, cx.fill()); }
   cx.globalAlpha = 1;
-  if (focusRoute !== null) { const p = G.P.find(p => p.r === focusRoute); cx.strokeStyle = p.m === 'm' ? LINE[G.R[p.r].n.split(' ')[0]] : col[p.m]; cx.lineWidth = 5; cx.beginPath(); for (let i = 1; i < p.q.length; i++) path(seg(p.q[i - 1], p.q[i]).p); cx.stroke(); for (const s of p.q) dot(G.S[s].p, 4.5, cx.strokeStyle, G.S[s].ap > 1); }
+  if (focusRoute !== null) { const p = G.P.find(p => p.r === focusRoute); cx.strokeStyle = p.m === 'm' ? LINE[G.R[p.r].n.split(' ')[0]] : col[p.m]; cx.lineWidth = 5; cx.beginPath(); { const rd = roadPts(G.P.indexOf(p), 0, p.q.length - 1); if (rd) path(rd); else for (let i = 1; i < p.q.length; i++) path(seg(p.q[i - 1], p.q[i]).p); } cx.stroke(); for (const s of p.q) dot(G.S[s].p, 4.5, cx.strokeStyle, G.S[s].ap > 1); }
   const j = res && res.list[open];
   if (j) {
     let last = res.from.p;
@@ -192,7 +219,7 @@ function render() {
   if (fix && fix.q[fix.i] !== undefined) { // where the neighbours are, so the right spot is easier to see
     const s = fix.q[fix.i], seen = new Set(); cx.strokeStyle = col.b; for (const [pi, i] of G.S[s].at) for (const j of [G.P[pi].q[i - 1], G.P[pi].q[i + 1]]) if (j !== undefined && !seen.has(j) && G.S[j].ap < 2) { seen.add(j); dot(G.S[j].p, 6, col.b); const q = pj(G.S[j].p); if (on(q)) text(sname(j), q[0], q[1] + 17, col.ink, '600 14px ' + F); }
   }
-  if (!fix) veh.sort((a, b) => b.at[1] - a.at[1]).forEach(v => body(v)); queue.forEach(a => put(...a));
+  if (!fix) veh.sort((a, b) => b.at[1] - a.at[1]).forEach(v => body(v)); queue.forEach(a => put(...a)); $('osm').hidden = !(streets || roadShown);
 }
 // Street background: OpenStreetMap's own tiles, only in the hosted app and only when switched on.
 let streets = false; const tc = new Map();
@@ -241,7 +268,7 @@ cv.addEventListener('pointermove', e => {
 const up = e => { const o = pts.get(e.pointerId); pts.delete(e.pointerId); pinch = 0; if (o && moved <= 5 && e.type === 'pointerup' && G) tap(...o); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 function zoom(k, x, y) { const a = un(x, y); view.s = Math.min(1600, Math.max(4, view.s * k)); const b = un(x, y); view.x += a[0] - b[0]; view.y += a[1] - b[1]; view.gs = view.s; view.gx = view.x; view.gy = view.y; run = false; dirty = true; }
 cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * .0016), e.offsetX, e.offsetY); }, { passive: false });
-$('zi').onclick = () => zoom(1.5, W / 2, H / 2); $('zo').onclick = () => zoom(1 / 1.5, W / 2, H / 2); const mode = (t, s) => { tilt = t; streets = s; $('tilt').setAttribute('aria-pressed', !!t); $('str').setAttribute('aria-pressed', s); $('osm').hidden = !s; dirty = true; };
+$('zi').onclick = () => zoom(1.5, W / 2, H / 2); $('zo').onclick = () => zoom(1 / 1.5, W / 2, H / 2); const mode = (t, s) => { tilt = t; streets = s; $('tilt').setAttribute('aria-pressed', !!t); $('str').setAttribute('aria-pressed', s); dirty = true; };
 $('tilt').onclick = () => mode(tilt ? 0 : 1, false); $('str').onclick = () => mode(streets ? 1 : 0, !streets); // tiles are flat, so streets and 3D take turns
 $('str').hidden = $('loc').hidden = !HOSTED;
 $('loc').onclick = () => {

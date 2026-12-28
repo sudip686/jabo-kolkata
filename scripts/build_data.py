@@ -101,9 +101,10 @@ def dedup(q):
   for i in q:
     if not o or o[-1]!=i:o.append(i)
   return o
+ROAD=1.45 # road distance / straight distance between stops, from a sample of 8 city routes on OSRM (typical hop about 1.5)
 def cum(q,v,lo=.5):
   c=[0]
-  for a,b in zip(q,q[1:]):c.append(c[-1]+max(lo,math.dist(xy(a),xy(b))*1.3/v*60))
+  for a,b in zip(q,q[1:]):c.append(c[-1]+max(lo,math.dist(xy(a),xy(b))*ROAD/v*60))
   return [round(z,1) for z in c]
 mn=lambda t:int(t[:2])*60+int(t[3:5])
 mode={'bus':'b','minibus':'n'}
@@ -130,7 +131,7 @@ for t in GT:
   if any(x['stop_id'] not in ix for x in s):miss+=1;continue
   if t['route_id'] not in rid:
     nm=r['route_long_name'] or r['route_short_name'];rid[t['route_id']]=len(routes);routes.append([re.sub(r' \(.*','',nm) if m=='m' else (r['route_short_name'] or nm),r['route_long_name'],m,1 if m in'mr' else 0,''])
-  q=[ix[x['stop_id']] for x in s];b=sec(s[0]['departure_time']);a=[sec(x['arrival_time'] or x['departure_time'])-b for x in s];c=[round(v,1) for v in a]
+  q=[ix[x['stop_id']] for x in s];b=sec(s[0]['departure_time']);a=[sec(x['arrival_time'] or x['departure_time'])-b for x in s];c=[round(v*(ROAD/1.3 if m=='a' else 1),1) for v in a]
   if m=='r':
     k=(rid[t['route_id']],tuple(q))
     p=railp.setdefault(k,{'c':[],'t':[]});cc=[round(v) for v in c]

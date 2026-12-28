@@ -1,6 +1,6 @@
 // Trip search for Kolkata. Works in the browser and in Node, no server needed.
 (function (root) {
-  const DAYWALK = 4.6, WIND = 1.3; // walking km/h, street-to-straight-line factor
+  const DAYWALK = 4.6, WIND = 1.3, ROAD = 1.45; // walking km/h; walking and bus-road distance over straight distance
   const norm = s => s.toLowerCase().replace(/jai hind bimanbandar/, 'airport').replace(/salt ?lake,? (?=sec)|(?<=sector v) \(?salt ?lake\)?/g, '').replace(/sector 5/, 'sector v').replace(/\(.*?\)/g, '').replace(/\b(more|mor|crossing|bus stop|bus stand|busstand|bus terminus|terminus|rail station|railway station|junction|metro|station)\b/g, '').replace(/[^a-z0-9]/g, '');
   // Bengali place names are spelt many ways in English; this folds the common variants together.
   const FOLD = [['sh', 's'], ['ch', 'c'], ['th', 't'], ['dh', 'd'], ['bh', 'b'], ['kh', 'k'], ['gh', 'g'], ['ph', 'f'], ['ee', 'i'], ['oo', 'u'], ['ou', 'u'], ['w', 'b'], ['v', 'b'], ['z', 'j'], ['y', 'i'], ['q', 'k'], ['o', 'a']];
@@ -101,7 +101,7 @@
       else if (l.m === 'a') auto++;
       else if (l.m === 'r') sum += slab(km * 1.1, [[15, 5], [40, 10], [60, 15], [90, 20], [999, 25]]);
       else if (l.m === 'f') sum += 7; else if (l.m === 't') sum += 7;
-      else sum += r.ac ? 20 + 5 * Math.floor(km * WIND / 5) : slab(km * WIND, [[16, 10], [20, 11], [24, 12], [40, 16], [999, 25]]);
+      else sum += r.ac ? 20 + 5 * Math.floor(km * ROAD / 5) : slab(km * ROAD, [[16, 10], [20, 11], [24, 12], [40, 16], [999, 25]]);
     }
     if (mk) sum += slab(mk, blue ? [[2, 5], [5, 10], [10, 15], [20, 20], [999, 25]] : [[2, 5], [5, 10], [10, 20], [999, 30]]);
     return { sum, auto };
