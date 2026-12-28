@@ -25,7 +25,7 @@ function look(q, lim) {
 }
 
 // ---------- place search
-const kind = x => x.stops ? [...new Set([...x.m].map(c => T(NAME[c])))].join(', ') + (x.ap > 1 ? ' · ' + T('approximate position') : '') : [x.t && T(x.t), x.hint && nm(x.hint)].filter(Boolean).join(' · ');
+const kind = x => x.stops ? [...new Set([...x.m].map(c => T(NAME[c])))].join(', ') + (x.by ? ' · ' + T('near {x}', { x: nm(x.by) }) : '') + (x.ap > 1 ? ' · ' + T('approximate position') : '') : [x.t && T(x.t), x.hint && nm(x.hint)].filter(Boolean).join(' · ');
 let sugFor = null, sugs = [], cur = -1;
 function routesLike(q) { const k = q.toLowerCase().replace(/[^a-z0-9]/g, ''); if (!k) return []; const f = r => r.n.toLowerCase().replace(/[^a-z0-9]/g, ''); return G.R.map((r, i) => ({ route: i, r, k: f(r) })).filter(x => 'bnm'.includes(x.r.m) && x.k.startsWith(k)).sort((a, b) => a.k.length - b.k.length).slice(0, 5); }
 function suggest(inp) {
@@ -37,12 +37,13 @@ function suggest(inp) {
 function choose(x) {
   $('sug').hidden = true; const id = sugFor.id; sugFor.setAttribute('aria-expanded', false);
   if (id === 'q') { sugFor.value = x.r ? x.r.n : nm(x.n); x.r ? showRoute(x.route) : showStop(x); return; }
+  if (id === 'place') { const k = sugFor.dataset.k; document.querySelector('#trip .box').append($('sug')); store.set(k, { n: x.n, p: x.p }); recents(); return goTo(k); }
   set(id, x); if (id === 'from' && !pick.to) $('to').focus(); else go();
 }
 function set(id, x) { pick[id] = x; $(id).value = nm(x.n); }
-for (const id of ['from', 'to', 'q']) {
-  const e = $(id);
-  e.addEventListener('input', () => { if (id !== 'q') pick[id] = null; suggest(e); });
+function combo(e) {
+  const id = e.id;
+  e.addEventListener('input', () => { if (id in pick) pick[id] = null; suggest(e); });
   e.addEventListener('focus', () => e.select());
   e.addEventListener('blur', () => setTimeout(() => { if (sugFor === e) $('sug').hidden = true; }, 180));
   e.addEventListener('keydown', ev => {
@@ -51,6 +52,7 @@ for (const id of ['from', 'to', 'q']) {
     else if (ev.key === 'Enter') { ev.preventDefault(); if (!G) return; const m = id === 'from' && e.value.match(/^(.+?)\s+(?:to|theke|থেকে|→|>)\s+(.+)$/i); if (m && cur < 0) { const a = look(m[1], 1)[0], b = look(m[2], 1)[0]; if (a && b) { set('from', a); set('to', b); $('sug').hidden = true; return go(); } } if (cur < 0) suggest(e); const x = sugs[Math.max(0, cur)]; if (x) choose(x); }
   });
 }
+for (const id of ['from', 'to', 'q']) combo($(id));
 $('sug').addEventListener('pointerdown', ev => { const l = ev.target.closest('li'); if (l) { ev.preventDefault(); choose(sugs[l.dataset.i]); } });
 $('swap').onclick = () => { const f = pick.from, t = pick.to; pick = { from: t, to: f }; const v = $('from').value; $('from').value = $('to').value; $('to').value = v; go(); };
 for (const f of ['trip', 'findf']) $(f).addEventListener('submit', e => e.preventDefault());
@@ -82,9 +84,25 @@ function go() {
   const c = clock(); res = X.plan(G, pick.from, pick.to, c.t, c.day, modes); if (!res.list.length) { const n = X.plan(G, pick.from, pick.to, 330, (c.day + 1) % 7, modes); if (n.list.length) res = Object.assign(n, { next: true }); } res.from = pick.from; res.to = pick.to; open = 0;
   const key = x => ({ n: x.n, p: x.p }), r = { a: key(pick.from), b: key(pick.to) }, old = store.get('rec', []).filter(o => o.a.n !== r.a.n || o.b.n !== r.b.n); if (r.a.n !== ME && r.b.n !== ME) store.set('rec', [r, ...old].slice(0, 6)); recents(); draw(); fit();
 }
-function recents() { const l = store.get('rec', []).slice(1); $('rec').innerHTML = l.map((o, i) => `<button data-i="${i + 1}">${esc(nm(o.a.n))} → ${esc(nm(o.b.n))}</button>`).join(''); }
+const same = (o, r) => o.a.n === r.a.n && o.b.n === r.b.n;
+function recents() { // Home, Work, starred trips, then recent ones; all kept on this phone only
+  const saved = store.get('saved', []), now = res && { a: res.from, b: res.to }, l = store.get('rec', []).filter(r => !saved.some(s => same(s, r)) && !(now && same(r, now))), pl = (k, t) => { const p = store.get(k, null); return `<button class="${p ? 'pl' : 'pl off'}" data-p="${k}">${T(p ? t : 'Set ' + t.toLowerCase())}</button>`; };
+  $('rec').innerHTML = pl('home', 'Home') + pl('work', 'Work') + saved.map((o, i) => `<button class="st" data-s="${i}">★ ${esc(nm(o.a.n))} → ${esc(nm(o.b.n))}</button>`).join('') + l.slice(0, 5).map(o => `<button data-r="${esc(JSON.stringify([o.a, o.b]))}">${esc(nm(o.a.n))} → ${esc(nm(o.b.n))}</button>`).join('');
+}
+function goTo(k) { // "take me home": from where you are if the phone knows, otherwise from the other saved place
+  const p = back(store.get(k, null)), other = store.get(k === 'home' ? 'work' : 'home', null); set('to', p); tab(false);
+  const plain = () => { if (other && (!pick.from || pick.from.n === p.n || pick.from.n === ME)) set('from', back(other)); if (pick.from && pick.from.n !== p.n) go(); else { pick.from = null; $('from').value = ''; $('from').focus(); } };
+  HOSTED ? locate(plain) : plain();
+}
+function askPlace(k) { // small form for choosing Home or Work
+  const p = store.get(k, null), t = T(k === 'home' ? 'Where is home?' : 'Where is work?');
+  $('out').innerHTML = `<div class="sec"><h2>${t}</h2><p>${T('Kept on this phone only.')}</p><div class="box ask"><div class="row"><input id="place" role="combobox" aria-expanded="false" aria-controls="sug" aria-label="${t}" placeholder="${T('Stop, area or landmark')}" value="${p ? esc(nm(p.n)) : ''}"></div></div><div class="act"><button class="alt" data-x="cancel">${T('Cancel')}</button>${p ? `<button class="alt" data-x="${k}">${T('Remove')}</button>` : ''}</div></div>`;
+  const e = $('place'); e.dataset.k = k; combo(e); e.focus();
+}
+const star = () => { const r = { a: { n: res.from.n, p: res.from.p }, b: { n: res.to.n, p: res.to.p } }, s = store.get('saved', []), on = s.some(o => same(o, r)); store.set('saved', on ? s.filter(o => !same(o, r)) : [...s, r].slice(-8)); recents(); draw(); };
 const back = o => { const m = items.find(x => x.n === o.n && Math.hypot(x.p[0] - o.p[0], x.p[1] - o.p[1]) < .3); return m || { n: o.n, p: o.p }; };
-$('rec').onclick = e => { const b = e.target.closest('button'); if (!b) return; const o = store.get('rec', [])[b.dataset.i]; set('from', back(o.a)); set('to', back(o.b)); go(); };
+$('rec').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.p) return store.get(b.dataset.p, null) ? goTo(b.dataset.p) : askPlace(b.dataset.p); const [x, y] = b.dataset.r ? JSON.parse(b.dataset.r) : (o => [o.a, o.b])(store.get('saved', [])[b.dataset.s]); set('from', back(x)); set('to', back(y)); go(); };
+$('out').addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x; if (x === 'star') return star(); if (x === 'edit-home' || x === 'edit-work') return askPlace(x.slice(5)); if (x !== 'cancel') { store.set(x, null); recents(); } res ? draw() : go(); });
 const range = j => { const e = j.rides.reduce((a, l) => a + ('bna'.includes(l.m) ? l.arr - l.dep : 0), 0), m = j.end - j.leave; return e > 6 ? span(m, Math.ceil((m + e * .35) / 5) * 5) : dur(m); };
 function draw() {
   const L = res.list, o = [];
@@ -97,6 +115,8 @@ function draw() {
 <div class="strip">${j.L.map(l => l.walk ? `<i class="w" style="flex:${l.walk / tot}" title="Walk"></i>` : `<i style="--c:${color(l)};flex:${(l.arr - l.dep) / tot}">${esc(lab(G.R[l.r]))}</i>`).join('')}</div>
 <div class="tag ${j.est ? 'est' : 'ok'}">${T(j.est ? (j.rides.some(l => 'mr'.includes(l.m)) ? 'Part timetable, part estimate' : 'Estimated, no published times') : 'From the timetable')} · ${T(j.rides.length === 1 ? 'no changes' : j.rides.length === 2 ? '1 change' : '{n} changes', { n: num(j.rides.length - 1) })} · ${j.walk < 1 ? T('no walking') : T('walk {n} min', { n: num(Math.round(j.walk)) })}</div></button>${i === open ? steps(j) : ''}</article>`);
   });
+  const sv = store.get('saved', []).some(s => same(s, { a: res.from, b: res.to })), ed = ['home', 'work'].filter(k => store.get(k, null));
+  if (L.length) o.push(`<div class="act pad"><button class="alt" data-x="star">${T(sv ? '★ Saved. Tap to remove' : '☆ Save this trip')}</button>${ed.map(k => `<button class="alt" data-x="edit-${k}">${T(k === 'home' ? 'Change home' : 'Change work')}</button>`).join('')}</div>`);
   $('out').innerHTML = o.join('');
 }
 function steps(j) {
@@ -221,7 +241,10 @@ function render() {
   if (fix && fix.q[fix.i] !== undefined) { // where the neighbours are, so the right spot is easier to see
     const s = fix.q[fix.i], seen = new Set(); cx.strokeStyle = col.b; for (const [pi, i] of G.S[s].at) for (const j of [G.P[pi].q[i - 1], G.P[pi].q[i + 1]]) if (j !== undefined && !seen.has(j) && G.S[j].ap < 2) { seen.add(j); dot(G.S[j].p, 6, col.b); const q = pj(G.S[j].p); if (on(q)) text(sname(j), q[0], q[1] + 17, col.ink, '600 14px ' + F); }
   }
-  if (!fix) veh.sort((a, b) => b.at[1] - a.at[1]).forEach(v => body(v)); queue.forEach(a => put(...a)); $('osm').hidden = !(base || flat || roadShown); $('osmr').hidden = !roadShown; $('osmv').hidden = !base;
+  const paint = [...(tilt && view.s > 60 ? LM : []), ...(fix ? [] : veh)].sort((a, b) => b.at[1] - a.at[1]); // far things first
+  for (const o of paint) o.parts ? landmark(o) : body(o);
+  queue.forEach(a => put(...a)); $('osm').hidden = !(base || flat || roadShown); $('osmr').hidden = !roadShown; $('osmv').hidden = !base;
+
 }
 // Base map: MapLibre with OpenFreeMap vector tiles (streets, water, parks, 3D buildings). It sits under this canvas and
 // follows the same camera. Without network or WebGL the drawn map above is used, or plain OSM tiles when flat.
@@ -264,10 +287,22 @@ function tiles() {
   }
 }
 const ll = p => [88.36 + p[0] / 102.7, 22.57 + p[1] / 111.2];
+// A point with height, in the same camera as pj().
+function pj3(x, y, z) { const X1 = (x - view.x) * view.s, Y = (y - view.y) * view.s, Z = z * view.s, a = A(), D = H * 1.5, den = D + Y * Math.sin(a) - Z * Math.cos(a); if (den < D * .2) return null; const f = D / den; return [W / 2 + X1 * f, H / 2 - (Y * Math.cos(a) + Z * Math.sin(a)) * f, den]; }
+const LM = LANDMARKS.map(l => { const a = X.xy(...l.a), b = X.xy(...l.b), L = Math.hypot(b[0] - a[0], b[1] - a[1]); return { ...l, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], u: [(b[0] - a[0]) / L, (b[1] - a[1]) / L] }; });
+function landmark(l) {
+  const [x, y] = l.at, [ux, uy] = l.u, c = pj3(x, y, 0); if (!c || c[0] < -W || c[0] > 2 * W || c[1] < -H || c[1] > 2 * H) return;
+  const px = Math.min(1.6, view.s / 420), draw = [];
+  for (const p of l.parts) { let far = 0, ok = true; const q = p.p.map(([a, b, z]) => { const r = pj3(x + (a * ux - b * uy) / 1000, y + (a * uy + b * ux) / 1000, z / 1000); if (!r) ok = false; else far += r[2]; return r; }); if (ok) draw.push([far / q.length, p, q]); }
+  draw.sort((a, b) => b[0] - a[0]); cx.lineJoin = cx.lineCap = 'round';
+  for (const [, p, q] of draw) { cx.beginPath(); q.forEach((r, i) => i ? cx.lineTo(r[0], r[1]) : cx.moveTo(r[0], r[1])); if (p.f) { cx.closePath(); cx.fillStyle = p.c; cx.fill(); cx.strokeStyle = p.c; cx.lineWidth = .6; cx.stroke(); } else { cx.strokeStyle = p.c; cx.lineWidth = Math.max(.6, p.w * px); cx.stroke(); } }
+  if (view.s > 110) { const t = pj3(x, y, l.h / 1000); if (t) text(nm(l.n), t[0], t[1] - 14, col.ink, '700 14px ' + F); }
+}
 function dot(p, r, c, hollow) { const q = pj(p); if (!on(q)) return; cx.beginPath(); cx.arc(q[0], q[1], r, 0, 7); cx.fillStyle = col.bg; cx.fill(); cx.strokeStyle = c; cx.lineWidth = 2.5; if (hollow) cx.setLineDash([2, 3]); cx.stroke(); cx.setLineDash([]); cx.strokeStyle = c; }
 function pin(x, s) { const q = pj(x.p); if (!q) return; const [a, b] = q; cx.fillStyle = '#ffc61a'; cx.strokeStyle = '#1b1503'; cx.lineWidth = 2.5; cx.beginPath(); cx.moveTo(a, b); cx.bezierCurveTo(a - 4, b - 12, a - 14, b - 16, a - 14, b - 27); cx.arc(a, b - 27, 14, Math.PI, 0); cx.bezierCurveTo(a + 14, b - 16, a + 4, b - 12, a, b); cx.fill(); cx.stroke(); cx.fillStyle = '#1b1503'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.font = '800 16px ' + F; s ? cx.fillText(s, a, b - 27) : (cx.beginPath(), cx.arc(a, b - 27, 4, 0, 7), cx.fill()); taken.push([a - 18, b - 44, a + 18, b]); }
 function body(v) { // a small extruded box lying along its track
-  const L = Math.max(.13, 11 / view.s) * (v.m === 'r' ? 1.25 : v.m === 'm' ? 1 : .6), w = L * .24, h = tilt * Math.max(4, Math.min(9, view.s * .06)), [x, y, a] = v.at, c = Math.cos(a), s = Math.sin(a), q = [[L, w], [L, -w], [-L, -w], [-L, w]].map(([i, j]) => pj([x + i * c - j * s, y + i * s + j * c]));
+  const L = Math.max({ r: .12, m: .08, t: .014, f: .016 }[v.m], (v.m === 'r' ? 14 : v.m === 'm' ? 11 : 7) / view.s), w = Math.min(L * .24, Math.max(.009, 3.4 / view.s)), // half length and width in km: true size close up, never too small to see
+    h = tilt * Math.max(4, Math.min(9, view.s * .06)), [x, y, a] = v.at, c = Math.cos(a), s = Math.sin(a), q = [[L, w], [L, -w], [-L, -w], [-L, w]].map(([i, j]) => pj([x + i * c - j * s, y + i * s + j * c]));
   if (q.some(p => !p) || !on(q[0])) return; v.sx = (q[0][0] + q[2][0]) / 2; v.sy = (q[0][1] + q[2][1]) / 2 - h; const f = vcol(v), poly = (k, l) => { cx.beginPath(); k.forEach((p, i) => i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1])); cx.closePath(); cx.fillStyle = l; cx.fill(); };
   if (h) for (let i = 0; i < 4; i++) { const p = q[i], r = q[(i + 1) % 4]; if (r[0] < p[0] === false && p[0] === r[0]) continue; poly([p, r, [r[0], r[1] - h], [p[0], p[1] - h]], f); poly([p, r, [r[0], r[1] - h], [p[0], p[1] - h]], '#0006'); }
   const top = q.map(p => [p[0], p[1] - h]); poly(top, f); cx.strokeStyle = ride === v.id ? '#ffc61a' : col.bg; cx.lineWidth = ride === v.id ? 3 : 1.2; cx.lineJoin = 'round'; cx.stroke();
@@ -306,13 +341,15 @@ $('zi').onclick = () => step(1.6); $('zo').onclick = () => step(1 / 1.6); const 
 $('tilt').onclick = () => mode(tilt ? 0 : 1, streets); $('str').onclick = () => { mode(tilt, !streets); store.set('streets', streets); };
 $('str').setAttribute('aria-pressed', streets);
 $('str').hidden = $('loc').hidden = !HOSTED;
-$('loc').onclick = () => {
-  if (!navigator.geolocation) return say('This browser cannot share a location.'); say('Finding you…');
+$('loc').onclick = () => locate();
+function locate(orElse) {
+  const no = t => { if (orElse) { $('pop').hidden = true; orElse(); } else say(t); };
+  if (!navigator.geolocation) return no('This browser cannot share a location.'); say('Finding you…');
   navigator.geolocation.getCurrentPosition(g => {
-    const p = X.xy(g.coords.latitude, g.coords.longitude); if (Math.hypot(...p) > 90) return say('You seem to be outside greater Kolkata, so nothing was filled in.');
+    const p = X.xy(g.coords.latitude, g.coords.longitude); if (Math.hypot(...p) > 90) return no('You seem to be outside greater Kolkata, so nothing was filled in.');
     $('pop').hidden = true; set('from', { n: ME, p }); tab(false); if (pick.to) go(); else { view.gx = p[0]; view.gy = p[1]; view.gs = 70; anim(); $('to').focus(); }
-  }, e => say(e.code === 1 ? 'Location is blocked. Allow it in your browser settings, or type a place.' : 'Could not find your location. Type a place instead.'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
-};
+  }, e => no(e.code === 1 ? 'Location is blocked. Allow it in your browser settings, or type a place.' : 'Could not find your location. Type a place instead.'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+}
 function say(t) { $('pop').hidden = false; $('pop').innerHTML = `<button class="x" aria-label="Close">×</button><h3>${esc(T(t))}</h3>`; }
 if (HOSTED && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 const ro = new ResizeObserver(() => { const r = $('mapbox').getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; if (gl) gl.resize(); cx.setTransform(d, 0, 0, d, 0, 0); dirty = true; if (res) fit(); }); ro.observe($('mapbox'));
@@ -344,7 +381,7 @@ async function start() {
   css(); speak(store.get('lang', /^bn/.test(navigator.language) ? 'bn' : 'en'), true); let net, places;
   try { [net, places] = await Promise.all(['network.json', 'places.json'].map(f => fetch(f + V).then(r => { if (!r.ok) throw r.status; return r.json(); }))); }
   catch { $('load').textContent = 'The route data did not load. Check your connection and reload.'; return; }
-  { const l = new Map(net.stops.map((s, i) => [s[0], i]).filter(([, i]) => net.stops[i][3] === 'b')); for (const n in fixes) { const s = net.stops[l.get(n)]; if (s) { [s[1], s[2]] = fixes[n]; s[4] = 0; } } } // this phone's own fixes count at once
+  { for (const n in fixes) { const d = s => Math.hypot(s[1] - fixes[n][0], s[2] - fixes[n][1]), s = net.stops.filter(s => s[3] === 'b' && s[0] === n).sort((a, b) => d(a) - d(b))[0]; if (s) { [s[1], s[2]] = fixes[n]; s[4] = 0; } } } // this phone's own fixes count at once
   G = X.load(net); G.river = net.river.map(pairs); G.canal = net.canal.map(pairs); items = X.index(G, places);
   const seen = new Set(); G.P.forEach(p => { if ('mr'.includes(p.m)) for (let i = 1; i < p.q.length; i++) { const a = p.q[i - 1], b = p.q[i], k = p.m + Math.min(a, b) + '-' + Math.max(a, b); if (seen.has(k) || !G.sh[k.slice(1)]) continue; seen.add(k); const s = seg(a, b).p; lines.push({ m: p.m, p: s, b: bb(s), c: p.m === 'm' ? LINE[G.R[p.r].n.split(' ')[0]] : '' }); } });
   const BIG = new Set(['Kolkata', 'Howrah', 'Salt Lake', 'New Town', 'Barrackpore', 'Barasat', 'Baruipur', 'Serampore', 'Uluberia', 'Kalyani', 'Budge Budge']), MID = new Set(['Behala', 'Jadavpur', 'Gariahat', 'Ballygunge', 'Alipore', 'Tollygunge', 'Shyambazar', 'Dum Dum', 'Garia', 'Kasba', 'Tangra', 'Rajarhat', 'Bally', 'Santragachi', 'Shibpur', 'Sonarpur', 'Joka', 'Baranagar', 'Lake Town']), got = new Set();

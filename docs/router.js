@@ -129,6 +129,9 @@
   function index(G, places) {
     const items = [], by = new Map();
     G.S.forEach((s, i) => { if (!s.at.length) return; const l = by.get(s.k) || by.set(s.k, []).get(s.k), g = s.k && l.find(g => G.D(g.p, s.p) < 2); if (g) { g.stops.push(i); g.w += s.at.length; if (!g.m.includes(s.m)) g.m += s.m; if (s.ap < g.ap) { g.ap = s.ap; g.p = s.p; g.near = s.near; } if ('mr'.includes(s.m)) { g.n = s.n; g.p = s.p; } } else { const g = { n: s.n, p: s.p, stops: [i], m: s.m, ap: s.ap, near: s.near, w: s.at.length }; l.push(g); items.push(g); } });
+    const seen = new Map(), towns = places.filter(p => p[3] === 'Area' || p[3] === 'Town').map(p => [xy(p[1], p[2]), p[0]]); // two places, one name: say which is which
+    items.forEach(x => seen.has(x.n) ? seen.get(x.n).push(x) : seen.set(x.n, [x]));
+    for (const l of seen.values()) if (l.length > 1) for (const x of l) { let b = null, bd = 99; for (const [p, n] of towns) { const d = G.D(p, x.p); if (d < bd && norm(n) !== x.n && norm(n) !== norm(x.n)) { bd = d; b = n; } } x.by = b; }
     for (const p of places) items.push({ n: p[0], p: xy(p[1], p[2]), t: p[3], rank: p[4], hint: p[5], alt: p[6] });
     for (const x of items) { x.k = norm(x.n); x.s = skel(x.n); x.toks = x.n.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); x.as = x.alt ? x.alt.split('|').map(skel) : []; }
     return items;

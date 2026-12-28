@@ -31,6 +31,34 @@ occ=C.defaultdict(list)
 for k,q in Q.items():
   for i,s in enumerate(q):occ[s].append((k,i))
 pos={s:K(float(x['lat']),float(x['lon'])) for s,x in B.items() if x['lat']}
+# One name, two places: "Ramnagar" near Digha and in Garden Reach share an id in the source, which lets the planner
+# jump between them. Group each stop's appearances by where its route puts it, and give far-apart groups their own stop.
+def spot(k,i,s):
+  q=Q[k];L=next((q[j] for j in range(i-1,-1,-1) if q[j] in pos and q[j]!=s),None);R=next((q[j] for j in range(i+1,len(q)) if q[j] in pos and q[j]!=s),None)
+  if not L or not R:return None
+  a,b=pos[L],pos[R];return ((a[0]+b[0])/2,(a[1]+b[1])/2),math.dist(a,b)
+moves=[]
+for s in list(occ):
+  groups=[[pos[s],0,[],s in pos]] if s in pos else []
+  for k,i in occ[s]:
+    e=spot(k,i,s)
+    if not e:continue
+    c,g=e;hit=next((G for G in groups if math.dist(G[0],c)<max(7,g*.75+3,G[1]*.75+3)),None)
+    if hit:hit[2].append((k,i))
+    else:groups.append([c,g,[(k,i)],False])
+  if len(groups)>1:
+    for k,i in occ[s]: # first or last stop of a route: go with the group nearest its only known neighbour
+      if spot(k,i,s):continue
+      q=Q[k];o=next((q[j] for d in range(1,len(q)) for j in(i-d,i+d) if 0<=j<len(q) and q[j] in pos and q[j]!=s),None)
+      if o:min(groups,key=lambda G:math.dist(G[0],pos[o]))[2].append((k,i))
+    groups.sort(key=lambda G:(not G[3],-len(G[2])));moves+=[(s,n,G[2]) for n,G in enumerate(groups) if n and G[1]<60]
+for s,n,at in moves:
+  t=f'{s}#{n+1}';B[t]=dict(B[s],lat='',lon='')
+  for k,i in at:Q[k][i]=t
+occ.clear()
+for k,q in Q.items():
+  for i,s in enumerate(q):occ[s].append((k,i))
+print('same name, different place',len(moves),sorted({B[s]['stop_name'] for s,_,_ in moves})[:60])
 sus=[]
 for s in list(pos):
   ex=[]
@@ -64,12 +92,12 @@ def est(sid):
   if one:
     o=min(one);return pos[o[1]],None,o[1]
   return None
-# Hand-checked positions. basis "name": same place under another spelling; "map": crossing or landmark read off the street map; "postoffice": the post office of that name, usually within 1 km, so still marked approximate; "local": someone who knows the stop placed it.
+# Hand-checked positions. basis "name": same place under another spelling; "map": crossing or landmark read off the street map; "postoffice": the post office of that name, usually within 1 km, so still marked approximate; "road": on the right road between its neighbours, still approximate; "local": someone who knows the stop placed it.
 import os
 FIX={x['stop_name']:x for x in csv.DictReader(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../data/stop_fixes.csv'),encoding='utf-8'))};fixed={}
 for s,x in B.items():
-  if x['stop_name'] in FIX and (s not in pos or FIX[x['stop_name']]['basis']=='local'):
-    f=FIX[x['stop_name']];pos[s]=K(float(f['lat']),float(f['lon']));fixed[s]={'local':0,'postoffice':2}.get(f['basis'],1)
+  if x['stop_name'] in FIX and '#' not in s and (s not in pos or FIX[x['stop_name']]['basis']=='local'):
+    f=FIX[x['stop_name']];pos[s]=K(float(f['lat']),float(f['lon']));fixed[s]={'local':0,'postoffice':2,'road':2}.get(f['basis'],1)
 print('hand-checked',len(fixed),'unknown names',set(FIX)-{x['stop_name'] for x in B.values()})
 how=C.Counter();new={}
 for s,x in B.items():

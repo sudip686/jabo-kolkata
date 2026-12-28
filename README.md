@@ -23,19 +23,20 @@ node --test
 - `docs/router.js`: trip search, place search, fares
 - `docs/app.js`: screens and the map
 - `docs/bn.js`: Bengali screen text and place names
+- `docs/landmarks.js`: 3D shapes of Howrah Bridge, Vidyasagar Setu, Victoria Memorial and Shaheed Minar, simplified from their published sizes
 - `docs/sw.js`: offline copy
 - `docs/network.json`, `docs/places.json`: route and place data
 - `data/stop_fixes.csv`: hand-checked stop positions, applied by the build
 - `scripts/build_data.py`: rebuilds those two files from the source dataset
 
-When you change a file in `docs`, raise the version number in both `docs/sw.js` (`jabo-v7`) and the script tags in `docs/index.html` (`?v=7`). A test checks that they agree.
+When you change a file in `docs`, raise the version number in both `docs/sw.js` (`jabo-v8`) and the script tags in `docs/index.html` (`?v=8`). A test checks that they agree.
 
 ## How far to trust it
 
 - Metro: official hours and intervals.
 - Local trains: community copy of the timetable, not checked against the railway's own.
 - Buses: 131 of 605 routes match WBTC's list. The rest are community-made. No timings are published, so bus and auto times are estimates: straight distance between stops, times 1.45 for the road (from a small sample of city routes), at 15 km/h for buses and 18 km/h for autos.
-- Stops: 1,185 bus stops had no position in the source and 8 more looked wrong. 69 have been matched to other spellings or landmarks, 23 read off named road crossings on the street map, and about 40 suburban ones set from the post office of the same name (typically within 1 km, so still marked approximate). The rest are placed from their neighbours on each route; 1,052 are marked approximate in the app.
+- Stops: about half the bus stops had no position in the source. Some are matched by hand, read off road crossings on the street map, or set from the post office of the same name (`data/stop_fixes.csv` says which). The rest are placed from their neighbours on each route. 1,089 of 2,417 are marked approximate in the app. Where one name means two far-apart places, such as Ramnagar, the build splits it.
 - Fares: rough.
 - Bengali: screens are fully translated. About 280 of the busiest stops and stations have Bengali names; the rest show in English. The wording needs a check by a native speaker.
 
