@@ -374,7 +374,7 @@ function addSpot(n, p, k, min, bn) {
 function ownSpots(places) {
   for (const [n, la, lo, k, z] of LABELS.famous) addSpot(n, X.xy(la, lo), k, z);
   const river = G.river.flat().sort((a, b) => Math.abs(a[1] - X.xy(22.56, 88.33)[1]) - Math.abs(b[1] - X.xy(22.56, 88.33)[1]))[0]; if (river) addSpot('Hooghly River', river, 'water', 30);
-  for (const x of places) { const k = LABELS.own[x[3]]; if (!k) continue; const w = x[4], b = LABELS.kinds[k][2], m = w >= 8 ? 60 : w === 7 ? b * .75 : w === 6 ? b * .9 : w >= 4 ? b * 1.15 : b * 1.6; addSpot(x[0], X.xy(x[1], x[2]), k, m); }
+  for (const x of places) { const k = LABELS.own[x[3]]; if (!k) continue; const w = x[4], b = LABELS.kinds[k][2] * (x[3] === 'Landmark' && x[4] < 6 ? 2.6 : 1), m = w >= 8 ? 60 : w === 7 ? b * .75 : w === 6 ? b * .9 : w >= 4 ? b * 1.15 : b * 1.6; addSpot(x[0], X.xy(x[1], x[2]), k, m); }
 }
 function tileSpots() { // points in the street map pieces that are loaded now
   fresh = false; for (const f of gl.querySourceFeatures('openmaptiles', { sourceLayer: 'poi' })) { const a = f.properties, k = LABELS.osm(a.class, a.subclass), g = f.geometry.coordinates; if (k) addSpot(a['name:latin'] || a.name, X.xy(g[1], g[0]), k, LABELS.kinds[k][2] * (a.rank <= 5 ? 1 : a.rank <= 15 ? 1.2 : 1.5), a['name:bn']); }
