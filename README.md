@@ -29,7 +29,9 @@ node --test
 - `data/stop_fixes.csv`: hand-checked stop positions, applied by the build
 - `scripts/build_data.py`: rebuilds those two files from the source dataset
 
-When you change a file in `docs`, raise the version number in both `docs/sw.js` (`jabo-v10`) and the script tags in `docs/index.html` (`?v=10`). A test checks that they agree.
+`python3 tests/phone_check.py` runs the app at phone size in Chrome, including offline (its first lines say how).
+
+When you change a file in `docs`, raise the version number in both `docs/sw.js` (`jabo-v11`) and the script tags in `docs/index.html` (`?v=11`). A test checks that they agree.
 
 ## How far to trust it
 
