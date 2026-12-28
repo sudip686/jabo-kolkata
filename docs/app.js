@@ -131,6 +131,7 @@ function draw() {
   const L = res.show = ordered(), o = [];
   if (res.list.length > 1) o.push(`<div class="srt" role="group" aria-label="${T('Sort')}">${Object.entries(SORTS).map(([k, v]) => `<button data-sort="${k}" aria-pressed="${k === sort}">${T(v)}</button>`).join('')}</div>`);
   const by = notices.filter(n => [res.from, res.to].some(x => (x.stops || []).some(s => G.S[s].at.some(([p]) => G.R[G.P[p].r].n === n.line)))); // a change on a line at either end matters even when another way is suggested
+  told = new Set(by.map(n => n.line));
   for (const n of by) o.push(`<p class="note"><b>${T(n.line)}:</b> ${esc(n[lang] || n.en)}</p>`);
   if (res.foot) o.push(`<p class="note">${T('<b>Walk it: about {d}.</b>', { d: dur(res.foot) })}</p>`);
   if (res.next) o.push(`<p class="note">${T('<b>Nothing more tonight that we know of.</b> These are the first options tomorrow morning.')}</p>`);
@@ -145,6 +146,7 @@ function draw() {
   if (L.length) o.push(`<div class="act pad">${HOSTED ? `<button class="alt" data-x="share">${T('Share this trip')}</button>` : ''}<button class="alt" data-x="star">${T(sv ? '★ Saved. Tap to remove' : '☆ Save this trip')}</button>${ed.map(k => `<button class="alt" data-x="edit-${k}">${T(k === 'home' ? 'Change home' : 'Change work')}</button>`).join('')}</div>`);
   $('out').innerHTML = o.join('');
 }
+let told = new Set(); // lines whose notice is already shown above the results
 function steps(j) {
   const h = [];
   j.L.forEach((l, i) => {
@@ -153,7 +155,7 @@ function steps(j) {
     const plate = l.m === 'r' ? `<span class="plate" style="--c:${color(l)}">${T('Train {n}', { n: esc(l.no) })}</span>` : `<button class="plate" data-r="${l.r}" style="--c:${color(l)}">${esc(l.m === 'a' || l.m === 'f' || l.m === 't' ? T(NAME[l.m]) + ': ' + r.l : T(r.n))}</button>`;
     const freq = l.m === 'r' ? '' : l.m === 'm' || l.m === 'f' || l.m === 't' ? T('Every {n} min or so. ', { n: num(Math.round(l.h)) }) : T('No published times. ');
     h.push(`<li style="--c:${color(l)}"><time>${est ? '~' : ''}${hm(l.dep)}</time><b>${esc(sname(a))}</b><div>${plate}${al.slice(0, 7).map(x => `<button class="plate alt" data-r="${G.R.indexOf(x)}">${esc(x.n)}</button>`).join('')}${al.length > 7 ? `<span class="plate alt">${T('+{n} more', { n: num(al.length - 7) })}</span>` : ''}</div>
-<p>${al.length ? T('Any of these will do. ') : ''}${freq}${T(n > 1 ? 'Towards {x}, {n} stops, {d}.' : 'Towards {x}, {n} stop, {d}.', { x: esc(sname(q[q.length - 1])), n: num(n), d: dur(l.arr - l.dep) })}</p>${lastNote(l)}${ap ? `<p class="warn">${T(G.S[a].near ? 'Stop position is approximate, shown near {x}. Ask locally for the exact spot.' : 'Stop position is approximate. Ask locally for the exact spot.', { x: esc(nm(G.S[a].near)) })}</p>` : ''}${'bn'.includes(l.m) && !r.ok ? `<p>${T('Route from a community list, not confirmed by WBTC.')}</p>` : ''}${women(l, al)}${notice(r)}</li>`);
+<p>${al.length ? T('Any of these will do. ') : ''}${freq}${T(n > 1 ? 'Towards {x}, {n} stops, {d}.' : 'Towards {x}, {n} stop, {d}.', { x: esc(sname(q[q.length - 1])), n: num(n), d: dur(l.arr - l.dep) })}</p>${lastNote(l)}${ap ? `<p class="warn">${T(G.S[a].near ? 'Stop position is approximate, shown near {x}. Ask locally for the exact spot.' : 'Stop position is approximate. Ask locally for the exact spot.', { x: esc(nm(G.S[a].near)) })}</p>` : ''}${'bn'.includes(l.m) && !r.ok ? `<p>${T('Route from a community list, not confirmed by WBTC.')}</p>` : ''}${women(l, al)}${told.has(r.n) ? '' : notice(r)}</li>`);
     const nx = j.L[i + 1]; if (nx && nx.walk) h.push(`<li style="--c:${color(l)}"><time>${est ? '~' : ''}${hm(l.arr)}</time>${T('<b>Get off at {x}</b>', { x: esc(sname(b)) })}</li>`);
   });
   h.push(`<li><time>~${hm(j.end)}</time><b>${esc(nm(res.to.n))}</b></li>`); return `${HOSTED && !res.next ? `<div class="act pad"><button data-x="start">${T('Start trip')}</button></div>` : ''}<ol class="steps">${h.join('')}</ol>${HOSTED ? `<p class="note"><a href="${esc(report(j))}" target="_blank" rel="noopener">${T('Report a mistake in this trip')}</a></p>` : ''}`;
@@ -432,6 +434,10 @@ function advance(g, p, acc) {
     if (l.walk) { const end = l.to < 0 ? g.to.p : G.S[l.to].p; if (G.D(p, end) > (l.to < 0 ? .05 + Math.min(acc, 100) / 2000 : slack(l.to))) break; g.k++; const x = g.j.L[g.k]; if (x) { g.i = x.bi; g.on = false; } continue; }
     const q = G.P[l.pi].q; let hit = -1, bd = Infinity;
     for (let i = g.i; i <= l.ai; i++) { const d = G.D(p, G.S[q[i]].p); if (d < slack(q[i]) && d < bd) { bd = d; hit = i; } }
+    // GPS often skips a stop: also accept being clearly on a later stretch between two stops.
+    const off = i => { const a = G.S[q[i]].p, b = G.S[q[i + 1]].p, L = G.D(a, b) ** 2 || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L)); return G.D(p, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); };
+    let seg = -1, sd = Infinity; for (let i = g.i; i < l.ai; i++) { const d = off(i); if (d < sd - .02) { sd = d; seg = i; } }
+    if (seg > g.i && seg > hit && sd < .45 && sd < off(g.i) - .2) hit = seg;
     if (hit > g.i) { g.i = hit; g.on = true; }
     else if (!g.on && g.i === l.bi) { const a = G.S[q[l.bi]].p, b = G.S[q[l.bi + 1]].p; if (G.D(p, a) > slack(q[l.bi]) * 1.6 && G.D(p, b) < G.D(a, b)) g.on = true; }
     if (g.i < l.ai) break;
@@ -475,7 +481,7 @@ function follow() {
   b.classList.toggle('hot', hot); if (lost || !l || hot || (l && (l.walk || !g.on))) speakUp(h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&')); b.innerHTML = `<div><b>${h}</b><p>${s}</p></div><button data-go="voice" aria-pressed="${!!voice}">${T(voice ? 'Voice on' : 'Voice off')}</button>${lost ? `<button data-go="again">${T('Plan again')}</button>` : ''}<button data-go="end">${T(l ? 'Stop' : 'Done')}</button>`;
   if (fresh && !document.body.classList.contains('fix')) { view.gx = me.p[0]; view.gy = me.p[1]; view.gs = l && !l.walk && 'mr'.includes(l.m) ? 90 : 260; if (!g.free) anim(); }
 }
-$('guide').onclick = e => { const b = e.target.closest('[data-go]'); if (!b) return; if (b.dataset.go === 'voice') { voice = voice ? 0 : 1; store.set('voice', voice); spoken = ''; if (!voice) window.speechSynthesis?.cancel(); return follow(); } const to = guide && guide.to; endTrip(); if (b.dataset.go === 'again') { set('from', { n: ME, p: me.p }); set('to', to); go(); startTrip(); } };
+$('guide').onclick = e => { const b = e.target.closest('[data-go]'); if (!b) return; if (b.dataset.go === 'voice') { voice = voice ? 0 : 1; store.set('voice', voice); spoken = ''; if (!voice) window.speechSynthesis?.cancel(); follow(); if (voice) speakUp($('guide').querySelector('b').textContent); return; } const to = guide && guide.to; endTrip(); if (b.dataset.go === 'again') { set('from', { n: ME, p: me.p }); set('to', to); go(); startTrip(); } };
 setInterval(() => { if (guide) follow(); }, 15000);
 function say(t) { $('pop').hidden = false; $('pop').innerHTML = `<button class="x" aria-label="Close">×</button><h3>${esc(T(t))}</h3>`; }
 if (HOSTED && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
